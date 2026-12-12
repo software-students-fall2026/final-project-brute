@@ -1,0 +1,7 @@
+{% macro options(choices, name) %}
+<div class="options">
+  {% for choice in choices %}
+  <button class="option option-{{ loop.index0 % 4 }}" type="submit" name="{{ name }}" value="{{ loop.index0 }}">{{ choice }}</button>
+  {% endfor %}
+</div>
+{% endmacro %}
