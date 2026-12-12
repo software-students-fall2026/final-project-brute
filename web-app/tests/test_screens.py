@@ -16,6 +16,20 @@ def make_room(status="waiting", **extra):
     return room
 
 
+def make_round(**extra):
+    game_round = {
+        "hotseat_id": "p2",
+        "question": {
+            "question_text": "Favorite season?",
+            "options": ["Spring", "Summer", "Fall", "Winter"],
+        },
+        "seconds_left": 20,
+        "duration": 30,
+    }
+    game_round.update(extra)
+    return game_round
+
+
 def screen(room, player_id):
     with app.test_request_context():
         return render_screen(room, player_id)
@@ -52,3 +66,56 @@ def test_lobby_escapes_nicknames():
 
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_hotseat_player_gets_hotseat_screen():
+    html = screen(make_room("answering", round=make_round()), "p2")
+
+    assert "You're in the hotseat" in html
+    assert "Favorite season?" in html
+    assert 'name="answer"' in html
+
+
+def test_other_players_get_guess_screen():
+    html = screen(make_room("answering", round=make_round()), "p1")
+
+    assert "Nishika is in the hotseat" in html
+    assert 'name="guess"' in html
+    for choice in ["Spring", "Summer", "Fall", "Winter"]:
+        assert choice in html
+
+
+def test_guess_screen_never_shows_hotseat_answer():
+    room = make_room("answering", round=make_round(answer=2))
+
+    html = screen(room, "p1")
+
+    assert "option-correct" not in html
+    assert "data-answer" not in html
+
+
+def test_locked_screens_hide_options():
+    hotseat = make_room("answering", round=make_round(answered=True))
+    guesser = make_room("answering", round=make_round(guessed_ids=["p1"]))
+
+    assert 'name="answer"' not in screen(hotseat, "p2")
+    assert "Answer locked in" in screen(hotseat, "p2")
+    assert 'name="guess"' not in screen(guesser, "p1")
+    assert "Guess locked in" in screen(guesser, "p1")
+
+
+def test_timer_counts_down_from_seconds_left():
+    html = screen(make_room("answering", round=make_round()), "p1")
+
+    assert 'data-seconds="20"' in html
+    assert 'data-total="30"' in html
+    assert "/static/timer.js" in html
+
+
+def test_timer_hidden_without_seconds_left():
+    game_round = make_round()
+    del game_round["seconds_left"]
+
+    html = screen(make_room("answering", round=game_round), "p1")
+
+    assert "timer.js" not in html
