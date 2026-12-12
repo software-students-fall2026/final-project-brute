@@ -286,3 +286,22 @@ h1 {
 .leaderboard li:first-child {
   background: #fff4d6;
 }
+
+@media (min-width: 640px) {
+  .container {
+    max-width: 760px;
+    padding-top: 24px;
+  }
+
+  .card {
+    padding: 36px;
+  }
+
+  .actions {
+    flex-direction: row;
+  }
+
+  .options {
+    grid-template-columns: 1fr 1fr;
+  }
+}
