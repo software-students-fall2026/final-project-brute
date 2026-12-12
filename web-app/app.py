@@ -16,6 +16,11 @@ def create_page():
     return render_template("create.html")
 
 
+@app.get("/join")
+def join_page():
+    return render_template("join.html")
+
+
 @app.get("/health")
 def health():
     service_url = os.getenv("BACKEND_URL", "http://localhost:8000")
