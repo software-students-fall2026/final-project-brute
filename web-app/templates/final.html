@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "_leaderboard.html" import leaderboard %}
+{% block title %}Final standings | Hotseat{% endblock %}
+{% block content %}
+<section class="card hero">
+  <p class="label">Game over</p>
+  <h1>Final standings</h1>
+  {{ leaderboard(standings) }}
+  <a class="btn btn-primary" href="{{ url_for('index') }}">Play again</a>
+</section>
+{% endblock %}

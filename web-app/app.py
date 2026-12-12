@@ -50,6 +50,8 @@ def render_screen(room, player_id):
         return render_template("guess.html", **context)
     if room["status"] == "revealing":
         return render_template("results.html", **context)
+    if room["status"] == "completed":
+        return render_template("final.html", **context)
     return render_template("lobby.html", **context)
 
 
