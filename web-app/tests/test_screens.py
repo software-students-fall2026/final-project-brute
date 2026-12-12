@@ -16,6 +16,20 @@ def build_room(status="waiting", **extra):
     return room
 
 
+def build_round(**extra):
+    game_round = {
+        "hotseat_id": "p2",
+        "question": {
+            "question_text": "Best pizza topping?",
+            "options": ["Pepperoni", "Mushroom", "Pineapple", "Olives"],
+        },
+        "seconds_left": 15,
+        "duration": 25,
+    }
+    game_round.update(extra)
+    return game_round
+
+
 def render(room, player_id):
     with app.test_request_context():
         return render_screen(room, player_id)
@@ -55,3 +69,54 @@ def test_nicknames_are_escaped():
 
     assert "<img src=x" not in html
     assert "&lt;img src=x" in html
+
+
+def test_hotseat_view_for_hotseat_player():
+    html = render(build_room("answering", round=build_round()), "p2")
+
+    assert "Your turn in the hotseat" in html
+    assert "Best pizza topping?" in html
+    assert 'name="answer"' in html
+
+
+def test_guess_view_for_everyone_else():
+    html = render(build_room("answering", round=build_round()), "p1")
+
+    assert "Nishika is in the hotseat" in html
+    assert 'name="guess"' in html
+    for letter, choice in zip("ABCD", ["Pepperoni", "Mushroom", "Pineapple", "Olives"]):
+        assert f'<span class="letter">{letter}</span>{choice}' in html
+
+
+def test_guess_view_hides_hotseat_answer():
+    html = render(build_room("answering", round=build_round(answer=3)), "p1")
+
+    assert "option-correct" not in html
+    assert "data-answer" not in html
+
+
+def test_options_hidden_after_locking_in():
+    hotseat = build_room("answering", round=build_round(answered=True))
+    guesser = build_room("answering", round=build_round(guessed_ids=["p1"]))
+
+    assert 'name="answer"' not in render(hotseat, "p2")
+    assert "Answer locked in" in render(hotseat, "p2")
+    assert 'name="guess"' not in render(guesser, "p1")
+    assert "Guess locked in" in render(guesser, "p1")
+
+
+def test_countdown_starts_from_server_seconds():
+    html = render(build_room("answering", round=build_round()), "p1")
+
+    assert 'data-seconds="15"' in html
+    assert 'data-total="25"' in html
+    assert "/static/timer.js" in html
+
+
+def test_countdown_skipped_without_seconds():
+    game_round = build_round()
+    del game_round["seconds_left"]
+
+    html = render(build_room("answering", round=game_round), "p1")
+
+    assert "timer.js" not in html
