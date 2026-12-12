@@ -30,10 +30,17 @@ def render_screen(room, player_id):
         "player_id": player_id,
         "is_host": room["host_id"] == player_id,
         "hotseat_name": "",
+        "standings": room.get("leaderboard") or room["players"],
+        "scorers": [],
     }
+    points = game_round.get("points", {})
     for player in room["players"]:
         if player["player_id"] == hotseat_id:
             context["hotseat_name"] = player["nickname"]
+        if points.get(player["player_id"]):
+            context["scorers"].append(
+                {"nickname": player["nickname"], "points": points[player["player_id"]]}
+            )
 
     if room["status"] == "answering" and player_id == hotseat_id:
         context["locked"] = game_round.get("answered", False)
@@ -41,6 +48,8 @@ def render_screen(room, player_id):
     if room["status"] == "answering":
         context["locked"] = player_id in game_round.get("guessed_ids", [])
         return render_template("guess.html", **context)
+    if room["status"] == "revealing":
+        return render_template("results.html", **context)
     return render_template("lobby.html", **context)
 
 

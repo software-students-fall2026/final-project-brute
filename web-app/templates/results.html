@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_leaderboard.html" import leaderboard %}
+{% block title %}Results | Hotseat{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="label">Round {{ room.current_round }} results</p>
+  <h1 class="question">{{ game_round.question.question_text }}</h1>
+  <p class="muted">{{ hotseat_name }} picked</p>
+  <div class="options">
+    {% for choice in game_round.question.options %}
+    <div class="option option-{{ loop.index0 % 4 }} {{ 'option-correct' if loop.index0 == game_round.answer else 'option-faded' }}">{{ choice }}</div>
+    {% endfor %}
+  </div>
+  <h2>This round</h2>
+  {% for scorer in scorers %}
+  <p class="scorer">{{ scorer.nickname }} <span class="score">+{{ scorer.points }}</span></p>
+  {% else %}
+  <p class="muted">Nobody guessed it.</p>
+  {% endfor %}
+  <h2>Leaderboard</h2>
+  {{ leaderboard(standings) }}
+</section>
+{% endblock %}

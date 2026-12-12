@@ -187,6 +187,9 @@ h1 {
 }
 
 .option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 64px;
   padding: 14px;
   border: none;
@@ -244,4 +247,42 @@ h1 {
 
 .timer-done .timer-count {
   color: var(--error);
+}
+
+.option-correct {
+  outline: 4px solid var(--text);
+  cursor: default;
+}
+
+.option-faded {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.scorer {
+  margin: 4px 0;
+  font-weight: 600;
+}
+
+.score {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.leaderboard {
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.leaderboard li {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.leaderboard li:first-child {
+  background: #fff4d6;
 }
