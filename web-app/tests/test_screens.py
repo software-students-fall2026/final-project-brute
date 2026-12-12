@@ -119,3 +119,39 @@ def test_timer_hidden_without_seconds_left():
     html = screen(make_room("answering", round=game_round), "p1")
 
     assert "timer.js" not in html
+
+
+def test_results_mark_the_hotseat_answer():
+    game_round = make_round(answer=1, points={"p1": 850})
+
+    html = screen(make_room("revealing", round=game_round), "p1")
+
+    assert "Nishika picked" in html
+    assert "option-1 option-correct" in html
+    assert "option-0 option-faded" in html
+    assert "+850" in html
+
+
+def test_results_when_nobody_guessed():
+    html = screen(make_room("revealing", round=make_round(answer=0)), "p1")
+
+    assert "Nobody guessed it." in html
+
+
+def test_final_screen_keeps_leaderboard_order():
+    standings = [
+        {"nickname": "Nishika", "score": 1200},
+        {"nickname": "Asri", "score": 850},
+    ]
+
+    html = screen(make_room("completed", leaderboard=standings), "p1")
+
+    assert "Final standings" in html
+    assert html.index("1. Nishika") < html.index("2. Asri")
+
+
+def test_leaderboard_falls_back_to_players():
+    html = screen(make_room("completed"), "p1")
+
+    assert "1. Asri" in html
+    assert "2. Nishika" in html
