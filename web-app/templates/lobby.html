@@ -14,5 +14,12 @@
     </li>
     {% endfor %}
   </ul>
+  {% if is_host %}
+  <form method="post" action="/room/{{ room.room_code }}/start">
+    <button class="btn btn-primary" type="submit" {% if room.players|length < 2 %}disabled{% endif %}>Start game</button>
+  </form>
+  {% else %}
+  <p class="muted">Waiting for the host to start the game.</p>
+  {% endif %}
 </section>
 {% endblock %}
