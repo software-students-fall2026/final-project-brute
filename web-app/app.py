@@ -8,7 +8,7 @@ app = Flask(__name__)
 
 @app.get("/")
 def index():
-    return "Final project setup is running."
+    return render_template("index.html")
 
 
 @app.get("/create")

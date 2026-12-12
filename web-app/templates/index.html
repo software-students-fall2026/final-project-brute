@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card hero">
+  <h1>Hotseat</h1>
+  <p class="muted">Someone takes the hotseat and answers in secret, then everyone else races to guess their pick.</p>
+  <div class="actions">
+    <a class="btn btn-primary" href="{{ url_for('create_page') }}">Host a game</a>
+    <a class="btn btn-secondary" href="{{ url_for('join_page') }}">Join with a PIN</a>
+  </div>
+</section>
+{% endblock %}
