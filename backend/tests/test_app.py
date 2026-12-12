@@ -195,9 +195,7 @@ def test_get_next_question_no_questions_available(client, mongo_collections):
         response = client.post("/rooms/123456/questions/next", json={})
 
     assert response.status_code == 409
-    assert response.json == {
-        "error": "No unused questions are available."
-    }
+    assert response.json == {"error": "No unused questions are available."}
 
 
 def test_get_next_question_invalid_category(client, mongo_collections):
@@ -211,9 +209,7 @@ def test_get_next_question_invalid_category(client, mongo_collections):
         )
 
     assert response.status_code == 400
-    assert response.json == {
-        "error": "Category must be a non-empty string."
-    }
+    assert response.json == {"error": "Category must be a non-empty string."}
 
 
 def test_get_next_question_database_error_while_seeding(client, mongo_collections):
