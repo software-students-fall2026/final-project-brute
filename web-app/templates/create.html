@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Create game | Hotseat{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Create a game</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form class="form" method="post" action="{{ url_for('create_page') }}">
+    <label for="nickname">Nickname</label>
+    <input id="nickname" name="nickname" type="text" maxlength="20" autocomplete="off" required>
+    <button class="btn btn-primary" type="submit">Create game</button>
+  </form>
+  <a class="back" href="{{ url_for('index') }}">Back</a>
+</section>
+{% endblock %}
