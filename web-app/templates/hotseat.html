@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_options.html" import options %}
+{% block title %}Your turn | Hotseat{% endblock %}
+{% block content %}
+<section class="card">
+  {% include "_timer.html" %}
+  <p class="label">You're in the hotseat</p>
+  <h1 class="question">{{ game_round.question.question_text }}</h1>
+  {% if locked %}
+  <p class="notice">Answer locked in. Waiting for everyone to guess.</p>
+  {% else %}
+  <p class="muted">Pick your real answer. Nobody sees it until the reveal.</p>
+  <form method="post" action="/room/{{ room.room_code }}/answer">
+    {{ options(game_round.question.options, "answer") }}
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
