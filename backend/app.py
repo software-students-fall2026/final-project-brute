@@ -5,6 +5,13 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from rooms import create_room
 
+from questions import (
+    seed_questions,
+    select_random_question,
+    RoomNotFound,
+    NoQuestionsAvailable,
+)
+
 app = Flask(__name__)
 mongo = MongoClient(
     os.getenv("MONGO_URI", "mongodb://localhost:27017/"),
@@ -46,3 +53,41 @@ def create_room_endpoint():
         "nickname": room["players"][0]["nickname"],
         "status": room["status"],
     }, 201
+
+
+@app.post("/rooms/<room_code>/questions/next")
+def get_next_question(room_code):
+    data = request.get_json(silent=True) or {}
+
+    if not isinstance(data, dict):
+        return {"error": "A JSON object is required."}, 400
+
+    category = data.get("category")
+
+    try:
+        rooms_collection = mongo["hotseat"]["rooms"]
+        questions_collection = mongo["hotseat"]["questions"]
+
+        # Ensure default questions exist.
+        seed_questions(questions_collection)
+
+        question = select_random_question(
+            rooms_collection,
+            questions_collection,
+            room_code,
+            category,
+        )
+
+        return question, 200
+
+    except RoomNotFound as error:
+        return {"error": str(error)}, 404
+
+    except NoQuestionsAvailable as error:
+        return {"error": str(error)}, 409
+
+    except ValueError as error:
+        return {"error": str(error)}, 400
+
+    except PyMongoError:
+        return {"error": "Unable to retrieve question."}, 503
