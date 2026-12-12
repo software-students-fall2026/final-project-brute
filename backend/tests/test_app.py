@@ -250,9 +250,7 @@ def test_start_round_no_questions_available(client, mongo_collections):
     assert response.json == {"error": "No unused questions are available."}
 
 
-def test_start_round_room_disappears_before_second_read(
-    client, mongo_collections
-):
+def test_start_round_room_disappears_before_second_read(client, mongo_collections):
     _, rooms, _ = mongo_collections
     rooms.find_one.side_effect = [
         {"room_code": "123456", "current_round": 0, "round_questions": {}},

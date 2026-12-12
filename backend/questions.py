@@ -125,7 +125,6 @@ def add_question(collection, question_text, category):
     return question
 
 
-
 def select_random_question(
     rooms_collection,
     questions_collection,
@@ -165,7 +164,7 @@ def select_random_question(
 
         if not isinstance(current_round, int) or current_round < 0:
             raise ValueError("Room has an invalid current round.")
-        
+
         round_key = str(current_round)
 
         # Return the existing question if this round already has one.
@@ -189,16 +188,16 @@ def select_random_question(
             query["category"] = category
 
         results = list(
-            questions_collection.aggregate([
-                {"$match": query},
-                {"$sample": {"size": 1}},
-            ])
+            questions_collection.aggregate(
+                [
+                    {"$match": query},
+                    {"$sample": {"size": 1}},
+                ]
+            )
         )
 
         if not results:
-            raise NoQuestionsAvailable(
-                "No unused questions are available."
-            )
+            raise NoQuestionsAvailable("No unused questions are available.")
 
         question = {
             "question_id": results[0]["question_id"],
@@ -211,9 +210,7 @@ def select_random_question(
             {
                 "room_code": room_code,
                 f"round_questions.{round_key}": {"$exists": False},
-                "used_question_ids": {
-                    "$ne": question["question_id"]
-                },
+                "used_question_ids": {"$ne": question["question_id"]},
             },
             {
                 "$set": {
@@ -234,4 +231,3 @@ def select_random_question(
     raise NoQuestionsAvailable(
         "Unable to assign a question to this round. Please retry."
     )
-
