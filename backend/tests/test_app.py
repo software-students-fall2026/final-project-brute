@@ -75,11 +75,7 @@ def test_create_room_endpoint(client):
 
 @pytest.mark.parametrize(
     "payload",
-    [
-        None,
-        ["not", "an", "object"],
-        "not an object",
-    ],
+    [None, ["not", "an", "object"], "not an object"],
 )
 def test_create_room_rejects_non_object_json(client, payload):
     if payload is None:
@@ -118,6 +114,186 @@ def test_create_room_returns_503_for_database_or_runtime_error(client, error):
     assert response.json == {"error": "Unable to create room."}
 
 
+def test_start_round_initializes_first_round(client, mongo_collections):
+    _, rooms, questions = mongo_collections
+    initial_room = {
+        "room_code": "123456",
+        "current_round": 0,
+        "round_questions": {},
+    }
+    updated_room = {
+        "room_code": "123456",
+        "current_round": 1,
+        "round_questions": {},
+    }
+    expected_question = {
+        "question_id": "q1",
+        "question_text": "Favorite color?",
+        "category": "Favorites",
+    }
+    rooms.find_one.side_effect = [initial_room, updated_room]
+
+    with patch("app.seed_questions") as seed, patch(
+        "app.select_random_question", return_value=expected_question
+    ) as select:
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 200
+    assert response.json == {"round": 1, "question": expected_question}
+    seed.assert_called_once_with(questions)
+    rooms.update_one.assert_called_once_with(
+        {"room_code": "123456", "current_round": 0},
+        {"$set": {"current_round": 1}},
+    )
+    select.assert_called_once_with(rooms, questions, "123456")
+
+
+def test_start_round_advances_after_current_round_has_question(
+    client, mongo_collections
+):
+    _, rooms, questions = mongo_collections
+    initial_room = {
+        "room_code": "123456",
+        "current_round": 1,
+        "round_questions": {"1": {"question_id": "q1"}},
+    }
+    updated_room = {
+        "room_code": "123456",
+        "current_round": 2,
+        "round_questions": {"1": {"question_id": "q1"}},
+    }
+    expected_question = {
+        "question_id": "q2",
+        "question_text": "Favorite food?",
+        "category": "Favorites",
+    }
+    rooms.find_one.side_effect = [initial_room, updated_room]
+
+    with patch("app.seed_questions"), patch(
+        "app.select_random_question", return_value=expected_question
+    ) as select:
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 200
+    assert response.json == {"round": 2, "question": expected_question}
+    rooms.update_one.assert_called_once_with(
+        {
+            "room_code": "123456",
+            "current_round": 1,
+            "round_questions.1": {"$exists": True},
+        },
+        {"$inc": {"current_round": 1}},
+    )
+    select.assert_called_once_with(rooms, questions, "123456")
+
+
+def test_start_round_does_not_advance_if_current_round_has_no_question(
+    client, mongo_collections
+):
+    _, rooms, questions = mongo_collections
+    room = {
+        "room_code": "123456",
+        "current_round": 1,
+        "round_questions": {},
+    }
+    expected_question = {
+        "question_id": "q1",
+        "question_text": "Favorite color?",
+        "category": "Favorites",
+    }
+    rooms.find_one.side_effect = [room, room]
+
+    with patch("app.seed_questions"), patch(
+        "app.select_random_question", return_value=expected_question
+    ) as select:
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 200
+    assert response.json == {"round": 1, "question": expected_question}
+    rooms.update_one.assert_not_called()
+    select.assert_called_once_with(rooms, questions, "123456")
+
+
+def test_start_round_room_not_found(client, mongo_collections):
+    _, rooms, _ = mongo_collections
+    rooms.find_one.return_value = None
+
+    with patch("app.seed_questions"):
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 404
+    assert response.json == {"error": "Room does not exist."}
+
+
+def test_start_round_no_questions_available(client, mongo_collections):
+    _, rooms, _ = mongo_collections
+    rooms.find_one.side_effect = [
+        {
+            "room_code": "123456",
+            "current_round": 0,
+            "round_questions": {},
+        },
+        {
+            "room_code": "123456",
+            "current_round": 1,
+            "round_questions": {},
+        },
+    ]
+
+    with patch("app.seed_questions"), patch(
+        "app.select_random_question",
+        side_effect=NoQuestionsAvailable("No unused questions are available."),
+    ):
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 409
+    assert response.json == {"error": "No unused questions are available."}
+
+
+def test_start_round_room_disappears_before_second_read(
+    client, mongo_collections
+):
+    _, rooms, _ = mongo_collections
+    rooms.find_one.side_effect = [
+        {"room_code": "123456", "current_round": 0, "round_questions": {}},
+        None,
+    ]
+
+    with patch("app.seed_questions"):
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 404
+    assert response.json == {"error": "Room does not exist."}
+
+
+def test_start_round_handles_room_not_found_from_question_selection(
+    client, mongo_collections
+):
+    _, rooms, _ = mongo_collections
+    room = {"room_code": "123456", "current_round": 1, "round_questions": {}}
+    rooms.find_one.side_effect = [room, room]
+
+    with patch("app.seed_questions"), patch(
+        "app.select_random_question",
+        side_effect=RoomNotFound("Room does not exist."),
+    ):
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 404
+    assert response.json == {"error": "Room does not exist."}
+
+
+def test_start_round_database_error(client, mongo_collections):
+    _, rooms, _ = mongo_collections
+    rooms.find_one.side_effect = PyMongoError("database unavailable")
+
+    with patch("app.seed_questions"):
+        response = client.post("/rooms/123456/rounds/start")
+
+    assert response.status_code == 503
+    assert response.json == {"error": "Unable to start the round."}
+
+
 def test_get_next_question_success_with_category(client, mongo_collections):
     mongo, rooms, questions = mongo_collections
     expected_question = {
@@ -137,12 +313,7 @@ def test_get_next_question_success_with_category(client, mongo_collections):
     assert response.status_code == 200
     assert response.json == expected_question
     seed.assert_called_once_with(questions)
-    select.assert_called_once_with(
-        rooms,
-        questions,
-        "123456",
-        "Favorites",
-    )
+    select.assert_called_once_with(rooms, questions, "123456", "Favorites")
     mongo.__getitem__.assert_called_with("hotseat")
 
 

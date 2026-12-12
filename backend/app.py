@@ -1,4 +1,3 @@
-
 import os
 
 from flask import Flask, request
@@ -57,6 +56,68 @@ def create_room_endpoint():
     }, 201
 
 
+@app.post("/rooms/<room_code>/rounds/start")
+def start_round(room_code):
+    try:
+        rooms_collection = mongo["hotseat"]["rooms"]
+        questions_collection = mongo["hotseat"]["questions"]
+
+        seed_questions(questions_collection)
+
+        room = rooms_collection.find_one({"room_code": room_code})
+        if room is None:
+            return {"error": "Room does not exist."}, 404
+
+        current_round = room.get("current_round", 0)
+        round_questions = room.get("round_questions", {})
+        current_round_key = str(current_round)
+
+        if current_round == 0:
+            # Initialize the first round only once, even for duplicate requests.
+            rooms_collection.update_one(
+                {
+                    "room_code": room_code,
+                    "current_round": 0,
+                },
+                {"$set": {"current_round": 1}},
+            )
+        elif current_round_key in round_questions:
+            # Advance only after the current round has an assigned question.
+            # The conditional filter prevents concurrent requests from
+            # advancing the same round more than once.
+            rooms_collection.update_one(
+                {
+                    "room_code": room_code,
+                    "current_round": current_round,
+                    f"round_questions.{current_round_key}": {"$exists": True},
+                },
+                {"$inc": {"current_round": 1}},
+            )
+
+        # Re-read because another request may have advanced the round first.
+        room = rooms_collection.find_one({"room_code": room_code})
+        if room is None:
+            return {"error": "Room does not exist."}, 404
+
+        question = select_random_question(
+            rooms_collection,
+            questions_collection,
+            room_code,
+        )
+
+        return {
+            "round": room["current_round"],
+            "question": question,
+        }, 200
+
+    except RoomNotFound as error:
+        return {"error": str(error)}, 404
+    except NoQuestionsAvailable as error:
+        return {"error": str(error)}, 409
+    except PyMongoError:
+        return {"error": "Unable to start the round."}, 503
+
+
 @app.post("/rooms/<room_code>/questions/next")
 def get_next_question(room_code):
     data = request.get_json(silent=True)
@@ -86,12 +147,9 @@ def get_next_question(room_code):
 
     except RoomNotFound as error:
         return {"error": str(error)}, 404
-
     except NoQuestionsAvailable as error:
         return {"error": str(error)}, 409
-
     except ValueError as error:
         return {"error": str(error)}, 400
-
     except PyMongoError:
         return {"error": "Unable to retrieve question."}, 503
