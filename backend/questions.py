@@ -125,6 +125,7 @@ def add_question(collection, question_text, category):
     return question
 
 
+
 def select_random_question(
     rooms_collection,
     questions_collection,
@@ -132,10 +133,10 @@ def select_random_question(
     category=None,
 ):
     """
-    Select a random unused question for a game room.
+    Get the question assigned to the room's current round.
 
-    Questions already used in the room are excluded.
-    Different rooms can use the same questions.
+    If the round already has a question, return it.
+    Otherwise, randomly select and atomically save an unused question.
     """
 
     if not isinstance(room_code, str) or not room_code.strip():
@@ -147,21 +148,38 @@ def select_random_question(
 
         category = category.strip()
 
-    # Retry if another request reserves the same question.
     for _ in range(10):
-
-        # Find the room and its question history.
         room = rooms_collection.find_one(
             {"room_code": room_code},
-            {"used_question_ids": 1},
+            {
+                "current_round": 1,
+                "round_questions": 1,
+                "used_question_ids": 1,
+            },
         )
 
         if room is None:
             raise RoomNotFound("Room does not exist.")
 
+        current_round = room.get("current_round", 0)
+
+        if not isinstance(current_round, int) or current_round < 0:
+            raise ValueError("Room has an invalid current round.")
+        
+        round_key = str(current_round)
+
+        # Return the existing question if this round already has one.
+        existing_question = room.get("round_questions", {}).get(round_key)
+
+        if existing_question:
+            return {
+                "question_id": existing_question["question_id"],
+                "question_text": existing_question["question_text"],
+                "category": existing_question["category"],
+            }
+
         used_ids = room.get("used_question_ids", [])
 
-        # Find active questions that have not been used.
         query = {
             "is_active": {"$ne": False},
             "question_id": {"$nin": used_ids},
@@ -170,36 +188,50 @@ def select_random_question(
         if category:
             query["category"] = category
 
-        # MongoDB randomly selects one matching question.
         results = list(
-            questions_collection.aggregate(
-                [
-                    {"$match": query},
-                    {"$sample": {"size": 1}},
-                ]
-            )
+            questions_collection.aggregate([
+                {"$match": query},
+                {"$sample": {"size": 1}},
+            ])
         )
 
         if not results:
-            raise NoQuestionsAvailable("No unused questions are available.")
+            raise NoQuestionsAvailable(
+                "No unused questions are available."
+            )
 
-        question = results[0]
+        question = {
+            "question_id": results[0]["question_id"],
+            "question_text": results[0]["question_text"],
+            "category": results[0]["category"],
+        }
 
-        # Atomically reserve the question for this room.
+        # Only one request can assign a question to this round.
         result = rooms_collection.update_one(
             {
                 "room_code": room_code,
-                "used_question_ids": {"$ne": question["question_id"]},
+                f"round_questions.{round_key}": {"$exists": False},
+                "used_question_ids": {
+                    "$ne": question["question_id"]
+                },
             },
-            {"$addToSet": {"used_question_ids": question["question_id"]}},
+            {
+                "$set": {
+                    f"round_questions.{round_key}": question,
+                },
+                "$addToSet": {
+                    "used_question_ids": question["question_id"],
+                },
+            },
         )
 
-        # Return the question only if reservation succeeded.
         if result.modified_count == 1:
-            return {
-                "question_id": question["question_id"],
-                "question_text": question["question_text"],
-                "category": question["category"],
-            }
+            return question
 
-    raise NoQuestionsAvailable("Unable to reserve an unused question. Please retry.")
+        # Another request may have assigned the question first.
+        # Retry and retrieve that saved question.
+
+    raise NoQuestionsAvailable(
+        "Unable to assign a question to this round. Please retry."
+    )
+

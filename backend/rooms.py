@@ -1,6 +1,7 @@
 import secrets
 import uuid
 from datetime import datetime, timezone
+
 from pymongo.errors import DuplicateKeyError
 
 
@@ -43,6 +44,8 @@ def build_room(nickname, room_code):
             }
         ],
         "current_round": 0,
+        "round_questions": {},
+        "used_question_ids": [],
         "created_at": datetime.now(timezone.utc),
     }
 

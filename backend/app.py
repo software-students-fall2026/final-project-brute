@@ -1,18 +1,20 @@
+
 import os
 
 from flask import Flask, request
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
-from rooms import create_room
 
 from questions import (
+    NoQuestionsAvailable,
+    RoomNotFound,
     seed_questions,
     select_random_question,
-    RoomNotFound,
-    NoQuestionsAvailable,
 )
+from rooms import create_room
 
 app = Flask(__name__)
+
 mongo = MongoClient(
     os.getenv("MONGO_URI", "mongodb://localhost:27017/"),
     serverSelectionTimeoutMS=2000,
@@ -57,7 +59,10 @@ def create_room_endpoint():
 
 @app.post("/rooms/<room_code>/questions/next")
 def get_next_question(room_code):
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+
+    if data is None:
+        data = {}
 
     if not isinstance(data, dict):
         return {"error": "A JSON object is required."}, 400
@@ -68,7 +73,6 @@ def get_next_question(room_code):
         rooms_collection = mongo["hotseat"]["rooms"]
         questions_collection = mongo["hotseat"]["questions"]
 
-        # Ensure default questions exist.
         seed_questions(questions_collection)
 
         question = select_random_question(
