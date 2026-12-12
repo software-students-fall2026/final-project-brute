@@ -120,3 +120,43 @@ def test_countdown_skipped_without_seconds():
     html = render(build_room("answering", round=game_round), "p1")
 
     assert "timer.js" not in html
+
+
+def test_reveal_highlights_hotseat_pick():
+    game_round = build_round(answer=2, points={"p1": 900})
+
+    html = render(build_room("revealing", round=game_round), "p1")
+
+    assert "Nishika picked" in html
+    assert "option-2 option-correct" in html
+    assert "option-0 option-faded" in html
+    assert "+900" in html
+
+
+def test_reveal_tells_guesser_how_they_did():
+    hit = build_room("revealing", round=build_round(answer=0, points={"p1": 700}))
+    miss = build_room("revealing", round=build_round(answer=0))
+
+    assert "You got it, +700" in render(hit, "p1")
+    assert "You missed this one" in render(miss, "p1")
+    assert "Nobody guessed it." in render(miss, "p1")
+    assert "You missed" not in render(miss, "p2")
+
+
+def test_game_over_keeps_engine_order():
+    standings = [
+        {"nickname": "Nishika", "score": 1500},
+        {"nickname": "Asri", "score": 900},
+    ]
+
+    html = render(build_room("completed", leaderboard=standings), "p1")
+
+    assert "Final standings" in html
+    assert html.index("1. Nishika") < html.index("2. Asri")
+
+
+def test_standings_fall_back_to_players():
+    html = render(build_room("completed"), "p1")
+
+    assert "1. Asri" in html
+    assert "2. Nishika" in html
