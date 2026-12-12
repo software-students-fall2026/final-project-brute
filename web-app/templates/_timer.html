@@ -1,0 +1,7 @@
+{% if game_round.seconds_left is defined %}
+<div class="timer" data-seconds="{{ game_round.seconds_left }}" data-total="{{ game_round.duration or game_round.seconds_left }}">
+  <span class="timer-count">{{ game_round.seconds_left }}</span>
+  <div class="timer-bar"><div class="timer-fill"></div></div>
+</div>
+<script src="{{ url_for('static', filename='timer.js') }}" defer></script>
+{% endif %}
