@@ -1,0 +1,7 @@
+{% macro leaderboard(standings) %}
+<ol class="leaderboard">
+  {% for entry in standings %}
+  <li><span>{{ loop.index }}. {{ entry.nickname }}</span><span class="score">{{ entry.score }}</span></li>
+  {% endfor %}
+</ol>
+{% endmacro %}
