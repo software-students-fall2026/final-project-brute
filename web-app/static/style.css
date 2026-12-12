@@ -132,3 +132,44 @@ h1 {
   margin-top: 16px;
   color: var(--muted);
 }
+
+.label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.pin {
+  margin: 4px 0 16px;
+  font-size: 2.6rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.player-list {
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.player-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid #ece9f5;
+  font-weight: 600;
+}
+
+.badge {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--secondary);
+  color: #ffffff;
+  font-size: 0.75rem;
+}
+
+.badge-you {
+  background: var(--primary);
+}
