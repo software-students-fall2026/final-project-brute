@@ -1,10 +1,10 @@
+# pylint: disable=redefined-outer-name
 import json
 from unittest.mock import MagicMock, patch
 
 import pytest
 from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 
-import app as app_module
 from app import app
 from questions import NoQuestionsAvailable, RoomNotFound
 
@@ -176,7 +176,7 @@ def test_get_next_question_rejects_non_object_json(client):
     assert response.json == {"error": "A JSON object is required."}
 
 
-def test_get_next_question_room_not_found(client, mongo_collections):
+def test_get_next_question_room_not_found(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
         side_effect=RoomNotFound("Room does not exist."),
@@ -187,7 +187,7 @@ def test_get_next_question_room_not_found(client, mongo_collections):
     assert response.json == {"error": "Room does not exist."}
 
 
-def test_get_next_question_no_questions_available(client, mongo_collections):
+def test_get_next_question_no_questions_available(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
         side_effect=NoQuestionsAvailable("No unused questions are available."),
@@ -198,7 +198,7 @@ def test_get_next_question_no_questions_available(client, mongo_collections):
     assert response.json == {"error": "No unused questions are available."}
 
 
-def test_get_next_question_invalid_category(client, mongo_collections):
+def test_get_next_question_invalid_category(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
         side_effect=ValueError("Category must be a non-empty string."),
@@ -212,7 +212,7 @@ def test_get_next_question_invalid_category(client, mongo_collections):
     assert response.json == {"error": "Category must be a non-empty string."}
 
 
-def test_get_next_question_database_error_while_seeding(client, mongo_collections):
+def test_get_next_question_database_error_while_seeding(client):
     with patch(
         "app.seed_questions",
         side_effect=PyMongoError("database unavailable"),
@@ -224,7 +224,7 @@ def test_get_next_question_database_error_while_seeding(client, mongo_collection
     select.assert_not_called()
 
 
-def test_get_next_question_database_error_while_selecting(client, mongo_collections):
+def test_get_next_question_database_error_while_selecting(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
         side_effect=ServerSelectionTimeoutError("database unavailable"),
