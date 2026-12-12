@@ -1,4 +1,3 @@
-
 from unittest.mock import MagicMock
 
 import pytest
@@ -76,9 +75,7 @@ def test_add_question_rejects_invalid_input(
 def test_select_random_question(collections):
     rooms, questions = collections
 
-    rooms.find_one.return_value = {
-        "used_question_ids": []
-    }
+    rooms.find_one.return_value = {"used_question_ids": []}
 
     questions.aggregate.return_value = [
         {
@@ -108,9 +105,7 @@ def test_select_random_question(collections):
 def test_select_question_by_category(collections):
     rooms, questions = collections
 
-    rooms.find_one.return_value = {
-        "used_question_ids": []
-    }
+    rooms.find_one.return_value = {"used_question_ids": []}
 
     questions.aggregate.return_value = [
         {
@@ -198,9 +193,7 @@ def test_select_question_rejects_missing_room(collections):
 def test_select_question_when_no_questions_available(collections):
     rooms, questions = collections
 
-    rooms.find_one.return_value = {
-        "used_question_ids": ["q1", "q2"]
-    }
+    rooms.find_one.return_value = {"used_question_ids": ["q1", "q2"]}
 
     questions.aggregate.return_value = []
 
