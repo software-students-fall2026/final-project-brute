@@ -21,6 +21,15 @@ def join_page():
     return render_template("join.html")
 
 
+def render_screen(room, player_id):
+    context = {
+        "room": room,
+        "player_id": player_id,
+        "is_host": room["host_id"] == player_id,
+    }
+    return render_template("lobby.html", **context)
+
+
 @app.get("/health")
 def health():
     service_url = os.getenv("BACKEND_URL", "http://localhost:8000")
