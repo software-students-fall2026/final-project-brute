@@ -7,6 +7,10 @@ from rooms import (
     build_room,
     create_room,
     find_room,
+    get_eligible_players,
+    select_random_hotseat_player,
+    RoomNotFound,
+    NoEligiblePlayers,
     generate_player_id,
     generate_room_code,
     validate_nickname,
@@ -100,3 +104,139 @@ def test_find_room():
         {"room_code": "123456"},
         {"_id": 0},
     )
+
+
+
+def test_build_room_initializes_hotseat_tracking():
+    room = build_room("Asri", "123456")
+
+    assert room["last_hotseat_player_id"] is None
+    assert room["round_hotseat_players"] == {}
+
+
+def test_get_eligible_players_returns_all_players_before_first_selection():
+    players = [
+        {"player_id": "p1", "nickname": "Host"},
+        {"player_id": "p2", "nickname": "Nishika"},
+    ]
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "players": players,
+        "last_hotseat_player_id": None,
+    }
+
+    assert get_eligible_players(collection, "123456") == players
+
+
+def test_get_eligible_players_excludes_previous_hotseat_player():
+    players = [
+        {"player_id": "p1", "nickname": "Host"},
+        {"player_id": "p2", "nickname": "Nishika"},
+        {"player_id": "p3", "nickname": "Raphael"},
+    ]
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "players": players,
+        "last_hotseat_player_id": "p2",
+    }
+
+    assert get_eligible_players(collection, "123456") == [players[0], players[2]]
+
+
+def test_get_eligible_players_allows_single_player_to_repeat():
+    player = {"player_id": "p1", "nickname": "Host"}
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "players": [player],
+        "last_hotseat_player_id": "p1",
+    }
+
+    assert get_eligible_players(collection, "123456") == [player]
+
+
+def test_get_eligible_players_raises_for_missing_room():
+    collection = MagicMock()
+    collection.find_one.return_value = None
+
+    with pytest.raises(RoomNotFound):
+        get_eligible_players(collection, "999999")
+
+
+def test_select_random_hotseat_player_saves_selection():
+    players = [
+        {"player_id": "p1", "nickname": "Host"},
+        {"player_id": "p2", "nickname": "Nishika"},
+    ]
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "current_round": 1,
+        "players": players,
+        "last_hotseat_player_id": None,
+        "round_hotseat_players": {},
+    }
+    collection.update_one.return_value.modified_count = 1
+
+    with patch("rooms.random.choice", return_value=players[1]):
+        selected = select_random_hotseat_player(collection, "123456")
+
+    assert selected == players[1]
+    update_filter, update_values = collection.update_one.call_args.args
+    assert update_filter["room_code"] == "123456"
+    assert update_filter["current_round"] == 1
+    assert update_filter["round_hotseat_players.1"] == {"$exists": False}
+    assert update_values["$set"]["round_hotseat_players.1"] == players[1]
+    assert update_values["$set"]["last_hotseat_player_id"] == "p2"
+
+
+def test_select_random_hotseat_player_returns_existing_round_assignment():
+    assigned = {"player_id": "p2", "nickname": "Nishika"}
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "current_round": 2,
+        "players": [assigned],
+        "last_hotseat_player_id": "p2",
+        "round_hotseat_players": {"2": assigned},
+    }
+
+    assert select_random_hotseat_player(collection, "123456") == assigned
+    collection.update_one.assert_not_called()
+
+
+def test_select_random_hotseat_player_never_repeats_previous_if_other_players_exist():
+    players = [
+        {"player_id": "p1", "nickname": "Host"},
+        {"player_id": "p2", "nickname": "Nishika"},
+    ]
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "current_round": 2,
+        "players": players,
+        "last_hotseat_player_id": "p1",
+        "round_hotseat_players": {},
+    }
+    collection.update_one.return_value.modified_count = 1
+
+    with patch("rooms.random.choice", return_value=players[1]) as choose:
+        selected = select_random_hotseat_player(collection, "123456")
+
+    choose.assert_called_once_with([players[1]])
+    assert selected == players[1]
+
+
+def test_select_random_hotseat_player_raises_when_room_has_no_players():
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "current_round": 1,
+        "players": [],
+        "round_hotseat_players": {},
+    }
+
+    with pytest.raises(NoEligiblePlayers):
+        select_random_hotseat_player(collection, "123456")
