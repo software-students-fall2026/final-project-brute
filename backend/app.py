@@ -62,6 +62,7 @@ def create_room_endpoint():
 
 
 @app.post("/rooms/<room_code>/rounds/start")
+# pylint: disable=too-many-return-statements
 def start_round(room_code):
     try:
         rooms_collection = mongo["hotseat"]["rooms"]
