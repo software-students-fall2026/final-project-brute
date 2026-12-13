@@ -429,7 +429,6 @@ def test_get_next_question_database_error_while_selecting(client):
     assert response.json == {"error": "Unable to retrieve question."}
 
 
-
 def test_start_round_returns_conflict_when_no_players_are_available(
     client, mongo_collections
 ):
@@ -439,14 +438,18 @@ def test_start_round_returns_conflict_when_no_players_are_available(
 
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
-        return_value={"question_id": "q1", "question_text": "Test?", "category": "General"},
+        return_value={
+            "question_id": "q1",
+            "question_text": "Test?",
+            "category": "General",
+        },
     ), patch(
         "app.select_random_hotseat_player",
-        side_effect=NoEligiblePlayers("No players are available for hotseat selection."),
+        side_effect=NoEligiblePlayers(
+            "No players are available for hotseat selection."
+        ),
     ):
         response = client.post("/rooms/123456/rounds/start")
 
     assert response.status_code == 409
-    assert response.json == {
-        "error": "No players are available for hotseat selection."
-    }
+    assert response.json == {"error": "No players are available for hotseat selection."}

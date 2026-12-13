@@ -106,7 +106,6 @@ def test_find_room():
     )
 
 
-
 def test_build_room_initializes_hotseat_tracking():
     room = build_room("Asri", "123456")
 
