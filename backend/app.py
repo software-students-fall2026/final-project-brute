@@ -10,7 +10,12 @@ from questions import (
     seed_questions,
     select_random_question,
 )
-from rooms import create_room
+from rooms import (
+    NoEligiblePlayers,
+    RoomNotFound as HotseatRoomNotFound,
+    create_room,
+    select_random_hotseat_player,
+)
 
 app = Flask(__name__)
 
@@ -57,6 +62,7 @@ def create_room_endpoint():
 
 
 @app.post("/rooms/<room_code>/rounds/start")
+# pylint: disable=too-many-return-statements
 def start_round(room_code):
     try:
         rooms_collection = mongo["hotseat"]["rooms"]
@@ -105,11 +111,23 @@ def start_round(room_code):
             room_code,
         )
 
+        hotseat_player = select_random_hotseat_player(rooms_collection, room_code)
+
+        # Read the latest round in case another request advanced it concurrently.
+        latest_room = rooms_collection.find_one({"room_code": room_code})
+        if latest_room is None:
+            return {"error": "Room does not exist."}, 404
+
         return {
-            "round": room["current_round"],
+            "round": latest_room["current_round"],
             "question": question,
+            "hotseat_player": hotseat_player,
         }, 200
 
+    except HotseatRoomNotFound as error:
+        return {"error": str(error)}, 404
+    except NoEligiblePlayers as error:
+        return {"error": str(error)}, 409
     except RoomNotFound as error:
         return {"error": str(error)}, 404
     except NoQuestionsAvailable as error:
