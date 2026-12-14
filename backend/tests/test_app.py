@@ -7,7 +7,7 @@ from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 
 from app import app
 from questions import NoQuestionsAvailable, RoomNotFound
-from rooms import NoEligiblePlayers, PlayerNotFound
+from rooms import NoEligiblePlayers, PlayerNotFound, RoomNotFound as RoomsRoomNotFound
 
 
 @pytest.fixture
@@ -471,7 +471,6 @@ def test_join_room_rejects_invalid_json(client):
 
 
 def test_join_room_missing_room(client):
-    from rooms import RoomNotFound as RoomsRoomNotFound
 
     with patch("app.join_room", side_effect=RoomsRoomNotFound("Room does not exist.")):
         response = client.post("/rooms/123456/players", json={"nickname": "Nishika"})
