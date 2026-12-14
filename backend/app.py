@@ -12,8 +12,11 @@ from questions import (
 )
 from rooms import (
     NoEligiblePlayers,
+    PlayerNotFound,
     RoomNotFound as HotseatRoomNotFound,
     create_room,
+    join_room,
+    leave_room,
     select_random_hotseat_player,
 )
 
@@ -33,26 +36,20 @@ def health():
         mongo.admin.command("ping")
     except PyMongoError:
         return {"status": "unavailable", "dependency": "mongodb"}, 503
-
     return {"status": "ok"}
 
 
 @app.post("/rooms")
 def create_room_endpoint():
     data = request.get_json(silent=True)
-
     if not isinstance(data, dict):
         return {"error": "A JSON object is required."}, 400
-
-    nickname = data.get("nickname")
-
     try:
-        room = create_room(mongo["hotseat"]["rooms"], nickname)
+        room = create_room(mongo["hotseat"]["rooms"], data.get("nickname"))
     except ValueError as error:
         return {"error": str(error)}, 400
     except (PyMongoError, RuntimeError):
         return {"error": "Unable to create room."}, 503
-
     return {
         "room_code": room["room_code"],
         "player_id": room["host_id"],
@@ -61,69 +58,78 @@ def create_room_endpoint():
     }, 201
 
 
+@app.post("/rooms/<room_code>/players")
+def join_room_endpoint(room_code):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {"error": "A JSON object is required."}, 400
+    try:
+        player = join_room(mongo["hotseat"]["rooms"], room_code, data.get("nickname"))
+        return {"player": player}, 201
+    except HotseatRoomNotFound as error:
+        return {"error": str(error)}, 404
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    except (PyMongoError, RuntimeError):
+        return {"error": "Unable to join the room."}, 503
+
+
+@app.delete("/rooms/<room_code>/players/<player_id>")
+def leave_room_endpoint(room_code, player_id):
+    try:
+        leave_room(mongo["hotseat"]["rooms"], room_code, player_id)
+        return {"status": "left"}, 200
+    except HotseatRoomNotFound as error:
+        return {"error": str(error)}, 404
+    except PlayerNotFound as error:
+        return {"error": str(error)}, 404
+    except PyMongoError:
+        return {"error": "Unable to leave the room."}, 503
+
+
 @app.post("/rooms/<room_code>/rounds/start")
 # pylint: disable=too-many-return-statements
 def start_round(room_code):
     try:
         rooms_collection = mongo["hotseat"]["rooms"]
         questions_collection = mongo["hotseat"]["questions"]
-
         seed_questions(questions_collection)
 
         room = rooms_collection.find_one({"room_code": room_code})
         if room is None:
             return {"error": "Room does not exist."}, 404
-
         current_round = room.get("current_round", 0)
-        round_questions = room.get("round_questions", {})
-        current_round_key = str(current_round)
-
+        round_key = str(current_round)
         if current_round == 0:
-            # Initialize the first round only once, even for duplicate requests.
             rooms_collection.update_one(
-                {
-                    "room_code": room_code,
-                    "current_round": 0,
-                },
+                {"room_code": room_code, "current_round": 0},
                 {"$set": {"current_round": 1}},
             )
-        elif current_round_key in round_questions:
-            # Advance only after the current round has an assigned question.
-            # The conditional filter prevents concurrent requests from
-            # advancing the same round more than once.
+        elif round_key in room.get("round_questions", {}):
             rooms_collection.update_one(
                 {
                     "room_code": room_code,
                     "current_round": current_round,
-                    f"round_questions.{current_round_key}": {"$exists": True},
+                    f"round_questions.{round_key}": {"$exists": True},
                 },
                 {"$inc": {"current_round": 1}},
             )
 
-        # Re-read because another request may have advanced the round first.
         room = rooms_collection.find_one({"room_code": room_code})
         if room is None:
             return {"error": "Room does not exist."}, 404
-
         question = select_random_question(
-            rooms_collection,
-            questions_collection,
-            room_code,
+            rooms_collection, questions_collection, room_code
         )
-
         hotseat_player = select_random_hotseat_player(rooms_collection, room_code)
-
-        # Read the latest round in case another request advanced it concurrently.
         latest_room = rooms_collection.find_one({"room_code": room_code})
         if latest_room is None:
             return {"error": "Room does not exist."}, 404
-
         return {
             "round": latest_room["current_round"],
             "question": question,
             "hotseat_player": hotseat_player,
         }, 200
-
     except HotseatRoomNotFound as error:
         return {"error": str(error)}, 404
     except NoEligiblePlayers as error:
@@ -139,30 +145,18 @@ def start_round(room_code):
 @app.post("/rooms/<room_code>/questions/next")
 def get_next_question(room_code):
     data = request.get_json(silent=True)
-
     if data is None:
         data = {}
-
     if not isinstance(data, dict):
         return {"error": "A JSON object is required."}, 400
-
-    category = data.get("category")
-
     try:
-        rooms_collection = mongo["hotseat"]["rooms"]
         questions_collection = mongo["hotseat"]["questions"]
-
+        rooms_collection = mongo["hotseat"]["rooms"]
         seed_questions(questions_collection)
-
         question = select_random_question(
-            rooms_collection,
-            questions_collection,
-            room_code,
-            category,
+            rooms_collection, questions_collection, room_code, data.get("category")
         )
-
         return question, 200
-
     except RoomNotFound as error:
         return {"error": str(error)}, 404
     except NoQuestionsAvailable as error:

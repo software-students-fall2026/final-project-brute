@@ -1,3 +1,5 @@
+"""Room creation, player management, and hotseat rotation logic."""
+
 import random
 import secrets
 import uuid
@@ -14,6 +16,10 @@ class NoEligiblePlayers(Exception):
     """Raised when a room has no players available for hotseat selection."""
 
 
+class PlayerNotFound(Exception):
+    """Raised when a player is not part of the requested room."""
+
+
 def generate_room_code():
     return str(secrets.randbelow(900000) + 100000)
 
@@ -25,163 +31,170 @@ def generate_player_id():
 def validate_nickname(nickname):
     if not isinstance(nickname, str):
         raise ValueError("Nickname must be a string.")
-
     nickname = nickname.strip()
-
     if not nickname:
         raise ValueError("Nickname cannot be empty.")
-
     if len(nickname) > 20:
         raise ValueError("Nickname cannot exceed 20 characters.")
-
     return nickname
 
 
 def build_room(nickname, room_code):
     nickname = validate_nickname(nickname)
     host_id = generate_player_id()
-
     return {
         "room_code": room_code,
         "host_id": host_id,
         "status": "waiting",
-        "players": [
-            {
-                "player_id": host_id,
-                "nickname": nickname,
-                "score": 0,
-            }
-        ],
+        "players": [{"player_id": host_id, "nickname": nickname, "score": 0}],
         "current_round": 0,
         "round_questions": {},
         "used_question_ids": [],
         "last_hotseat_player_id": None,
         "round_hotseat_players": {},
+        "hotseat_rotation": [],
         "created_at": datetime.now(timezone.utc),
     }
 
 
 def create_room(collection, nickname):
     nickname = validate_nickname(nickname)
-
     collection.create_index("room_code", unique=True)
-
     for _ in range(10):
         room_code = generate_room_code()
         room = build_room(nickname, room_code)
-
         try:
             collection.insert_one(room)
             return room
         except DuplicateKeyError:
             continue
-
     raise RuntimeError("Unable to generate a unique room code.")
 
 
 def find_room(collection, room_code):
     """Find an existing room by its game PIN."""
-    return collection.find_one(
-        {"room_code": room_code},
-        {"_id": 0},
-    )
+    return collection.find_one({"room_code": room_code}, {"_id": 0})
 
 
-
-def get_eligible_players(collection, room_code):
-    """Return players eligible for the next hotseat selection.
-
-    The previous hotseat player is excluded when another player is present.
-    If only one player is in the room, that player remains eligible.
-    """
+def join_room(collection, room_code, nickname):
+    """Add a uniquely identified player to an existing room."""
+    nickname = validate_nickname(nickname)
     room = find_room(collection, room_code)
     if room is None:
         raise RoomNotFound("Room does not exist.")
+    player = {"player_id": generate_player_id(), "nickname": nickname, "score": 0}
+    result = collection.update_one(
+        {"room_code": room_code, "players.player_id": {"$ne": player["player_id"]}},
+        {"$push": {"players": player}},
+    )
+    if result.modified_count != 1:
+        raise RuntimeError("Unable to join the room. Please try again.")
+    return player
 
+
+def leave_room(collection, room_code, player_id):
+    """Remove a player from a room and from the active rotation."""
+    room = find_room(collection, room_code)
+    if room is None:
+        raise RoomNotFound("Room does not exist.")
+    if not any(p.get("player_id") == player_id for p in room.get("players", [])):
+        raise PlayerNotFound("Player does not exist in this room.")
+    collection.update_one(
+        {"room_code": room_code, "players.player_id": player_id},
+        {
+            "$pull": {
+                "players": {"player_id": player_id},
+                "hotseat_rotation": player_id,
+            }
+        },
+    )
+    if room.get("last_hotseat_player_id") == player_id:
+        collection.update_one(
+            {"room_code": room_code, "last_hotseat_player_id": player_id},
+            {"$unset": {"last_hotseat_player_id": ""}},
+        )
+    return True
+
+
+def get_eligible_players(collection, room_code):
+    """Return players who have not yet had a turn in the current rotation."""
+    room = find_room(collection, room_code)
+    if room is None:
+        raise RoomNotFound("Room does not exist.")
     players = room.get("players", [])
     if not players:
         return []
-
-    previous_player_id = room.get("last_hotseat_player_id")
-    eligible = [
-        player for player in players
-        if player.get("player_id") != previous_player_id
-    ]
-
+    completed_ids = room.get("hotseat_rotation")
+    if completed_ids is None:
+        previous_id = room.get("last_hotseat_player_id")
+        completed_ids = [previous_id] if previous_id else []
+    completed = set(completed_ids)
+    eligible = [p for p in players if p.get("player_id") not in completed]
     return eligible or players
 
 
 def select_random_hotseat_player(collection, room_code):
-    """Choose and persist one hotseat player for the room's current round.
+    """Assign one player per round, giving each current player one turn per cycle.
 
-    A player is assigned at most once per round. Conditional MongoDB updates
-    prevent concurrent requests from assigning different players to the same
-    round or from both updating the previous-player pointer.
+    The rotation is persisted as player IDs. New players are absent from the
+    completed list and therefore become eligible immediately. Departed players
+    are removed from that list by leave_room. Once everyone has played, the
+    next selection starts a fresh cycle.
     """
     for _ in range(10):
         room = find_room(collection, room_code)
         if room is None:
             raise RoomNotFound("Room does not exist.")
-
         current_round = room.get("current_round", 0)
         round_key = str(current_round)
-        assigned = room.get("round_hotseat_players", {}).get(round_key)
-        if assigned is not None:
-            return assigned
+        assignments = room.get("round_hotseat_players", {})
+        if assignments.get(round_key) is not None:
+            return assignments[round_key]
 
         players = room.get("players", [])
         if not players:
             raise NoEligiblePlayers("No players are available for hotseat selection.")
-
-        previous_player_id = room.get("last_hotseat_player_id")
-        eligible = [
-            player for player in players
-            if player.get("player_id") != previous_player_id
-        ]
+        completed = room.get("hotseat_rotation")
+        if completed is None:
+            previous = room.get("last_hotseat_player_id")
+            completed = [previous] if previous else []
+        eligible = [p for p in players if p.get("player_id") not in completed]
+        next_rotation = list(completed)
         if not eligible:
             eligible = players
+            next_rotation = []
 
         selected = random.choice(eligible)
         selected_id = selected.get("player_id")
         if not selected_id:
             raise ValueError("Every player must have a player_id.")
-
         query = {
             "room_code": room_code,
             "current_round": current_round,
             f"round_hotseat_players.{round_key}": {"$exists": False},
+            "players.player_id": selected_id,
         }
-        if previous_player_id is None:
-            query["$or"] = [
-                {"last_hotseat_player_id": None},
-                {"last_hotseat_player_id": {"$exists": False}},
-            ]
+        if "hotseat_rotation" in room:
+            query["hotseat_rotation"] = completed
         else:
-            query["last_hotseat_player_id"] = previous_player_id
-
-        result = collection.update_one(
-            query,
-            {
-                "$set": {
-                    f"round_hotseat_players.{round_key}": selected,
-                    "last_hotseat_player_id": selected_id,
-                }
-            },
-        )
-
+            query["hotseat_rotation"] = {"$exists": False}
+        update = {
+            "$set": {
+                f"round_hotseat_players.{round_key}": selected,
+                "last_hotseat_player_id": selected_id,
+                "hotseat_rotation": next_rotation + [selected_id],
+            }
+        }
+        result = collection.update_one(query, update)
         if result.modified_count == 1:
             return selected
-
-        # Another request may have won the assignment. Re-read and return it.
 
     room = find_room(collection, room_code)
     if room is None:
         raise RoomNotFound("Room does not exist.")
-
     assigned = room.get("round_hotseat_players", {}).get(
         str(room.get("current_round", 0))
     )
     if assigned is not None:
         return assigned
-
     raise RuntimeError("Unable to select a hotseat player. Please try again.")
