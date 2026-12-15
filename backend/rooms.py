@@ -125,13 +125,21 @@ def join_room(collection, room_code, nickname):
     if room is None:
         raise RoomNotFound("Room does not exist.")
     player = {"player_id": generate_player_id(), "nickname": nickname, "score": 0}
+    player_token = generate_host_token()
+    player["player_token_hash"] = hash_host_token(player_token)
+
     result = collection.update_one(
         {"room_code": room_code, "players.player_id": {"$ne": player["player_id"]}},
         {"$push": {"players": player}},
     )
     if result.modified_count != 1:
         raise RuntimeError("Unable to join the room. Please try again.")
-    return player
+    return {
+        "player_id": player["player_id"],
+        "nickname": player["nickname"],
+        "score": player["score"],
+        "player_token": player_token,
+    }
 
 
 def leave_room(collection, room_code, player_id):
@@ -263,6 +271,7 @@ def get_room_state(collection, room_code):
     hotseat = room.get("round_hotseat_players", {}).get(round_key) or {}
 
     question = room.get("round_questions", {}).get(round_key) or {}
+    submission = room.get("round_submissions", {}).get(round_key) or {}
 
     return {
         "room_code": room["room_code"],
@@ -278,6 +287,19 @@ def get_room_state(collection, room_code):
         ],
         "current_round": current_round,
         "round": {
+            **(
+                {
+                    "answered": "answer" in submission,
+                    "guessed_ids": list(submission.get("guesses", {})),
+                }
+                if question.get("options")
+                else {}
+            ),
+            **(
+                {"correct_answer": submission.get("answer")}
+                if room["status"] == "reveal"
+                else {}
+            ),
             "hotseat_id": hotseat.get("player_id"),
             "question_id": question.get("question_id"),
             "question_text": question.get("question_text"),
