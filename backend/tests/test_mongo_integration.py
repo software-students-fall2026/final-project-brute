@@ -1,0 +1,153 @@
+"""Integration tests using an actual MongoDB database."""
+
+import os
+import uuid
+
+import pytest
+
+import app as app_module
+from rooms import hash_host_token
+
+
+@pytest.fixture
+def real_database():
+    """Create an isolated database for each integration test."""
+    test_uri = os.getenv("TEST_MONGO_URI")
+
+    if not test_uri:
+        pytest.skip("TEST_MONGO_URI is not configured.")
+
+    if os.getenv("MONGO_URI") != test_uri:
+        pytest.fail("MONGO_URI must point to the test MongoDB instance.")
+
+    app_module.mongo.admin.command("ping")
+
+    database_name = f"hotseat_test_{uuid.uuid4().hex}"
+    previous_database = app_module.app.config["MONGO_DATABASE"]
+
+    app_module.app.config["MONGO_DATABASE"] = database_name
+
+    try:
+        yield app_module.mongo[database_name]
+    finally:
+        app_module.app.config["MONGO_DATABASE"] = previous_database
+        app_module.mongo.drop_database(database_name)
+
+
+@pytest.fixture
+def real_client(real_database):
+    """Create a Flask client connected to actual MongoDB."""
+    return app_module.app.test_client()
+
+
+def test_create_room_persists_in_mongodb(real_client, real_database):
+    response = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    )
+
+    assert response.status_code == 201
+
+    data = response.json
+
+    stored_room = real_database.rooms.find_one({"room_code": data["room_code"]})
+
+    assert stored_room is not None
+    assert stored_room["host_id"] == data["player_id"]
+    assert stored_room["players"][0]["nickname"] == "kiwiicyutii"
+    assert stored_room["players"][0]["score"] == 0
+    assert stored_room["status"] == "waiting"
+
+    assert stored_room["host_token_hash"] == hash_host_token(data["host_token"])
+
+    assert "host_token" not in stored_room
+
+
+def test_player_join_and_leave_persist(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    )
+
+    assert created.status_code == 201
+
+    room_code = created.json["room_code"]
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    )
+
+    assert joined.status_code == 201
+
+    player_id = joined.json["player"]["player_id"]
+
+    stored_room = real_database.rooms.find_one({"room_code": room_code})
+
+    assert len(stored_room["players"]) == 2
+
+    assert any(player["player_id"] == player_id for player in stored_room["players"])
+
+    state = real_client.get(f"/rooms/{room_code}")
+
+    assert state.status_code == 200
+    assert len(state.json["players"]) == 2
+    assert "host_token" not in state.json
+    assert "host_token_hash" not in state.json
+
+    left = real_client.delete(f"/rooms/{room_code}/players/{player_id}")
+
+    assert left.status_code == 200
+
+    stored_room = real_database.rooms.find_one({"room_code": room_code})
+
+    assert len(stored_room["players"]) == 1
+
+
+def test_round_selection_uses_real_database(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    )
+
+    assert created.status_code == 201
+
+    room_code = created.json["room_code"]
+    token = created.json["host_token"]
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    )
+
+    assert joined.status_code == 201
+
+    unauthorized = real_client.post(f"/rooms/{room_code}/rounds/start")
+
+    assert unauthorized.status_code == 403
+
+    stored_room = real_database.rooms.find_one({"room_code": room_code})
+
+    assert stored_room["current_round"] == 0
+
+    started = real_client.post(
+        f"/rooms/{room_code}/rounds/start",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert started.status_code == 200
+
+    stored_room = real_database.rooms.find_one({"room_code": room_code})
+
+    assert stored_room["current_round"] == 1
+
+    selected_question = stored_room["round_questions"]["1"]
+
+    assert "1" in stored_room["round_hotseat_players"]
+
+    assert (
+        real_database.questions.find_one(
+            {"question_id": selected_question["question_id"]}
+        )
+        is not None
+    )
