@@ -19,6 +19,7 @@ from rooms import (
     join_room,
     leave_room,
     select_random_hotseat_player,
+    is_host_token_valid,
 )
 
 app = Flask(__name__)
@@ -89,15 +90,46 @@ def leave_room_endpoint(room_code, player_id):
         return {"error": "Unable to leave the room."}, 503
 
 
+def check_host_access(collection, room_code, minimum_players=0):
+    """Verify that the request is authorized by the room host."""
+    room = collection.find_one({"room_code": room_code})
+
+    if room is None:
+        return {"error": "Room does not exist."}, 404
+
+    authorization = request.headers.get("Authorization", "")
+    scheme, _, token = authorization.partition(" ")
+
+    if scheme.lower() != "bearer" or not is_host_token_valid(room, token):
+        return {"error": "Only the host can perform this action."}, 403
+
+    players = room.get("players", [])
+
+    if not any(player["player_id"] == room["host_id"] for player in players):
+        return {"error": "The host is no longer in this room."}, 403
+
+    if len(players) < minimum_players:
+        return {"error": "At least two players are required."}, 409
+
+    return None
+
+
 @app.post("/rooms/<room_code>/rounds/start")
 # pylint: disable=too-many-return-statements
 def start_round(room_code):
     try:
-        rooms_collection = mongo["hotseat"]["rooms"]
         questions_collection = mongo["hotseat"]["questions"]
+        rooms_collection = mongo["hotseat"]["rooms"]
+
+        access_error = check_host_access(rooms_collection, room_code, minimum_players=2)
+
+        if access_error is not None:
+            return access_error
+
         seed_questions(questions_collection)
 
         room = rooms_collection.find_one({"room_code": room_code})
+
         if room is None:
             return {"error": "Room does not exist."}, 404
         current_round = room.get("current_round", 0)
@@ -147,18 +179,33 @@ def start_round(room_code):
 @app.post("/rooms/<room_code>/questions/next")
 def get_next_question(room_code):
     data = request.get_json(silent=True)
+
     if data is None:
         data = {}
+
     if not isinstance(data, dict):
         return {"error": "A JSON object is required."}, 400
+
     try:
         questions_collection = mongo["hotseat"]["questions"]
         rooms_collection = mongo["hotseat"]["rooms"]
+
+        access_error = check_host_access(rooms_collection, room_code)
+
+        if access_error is not None:
+            return access_error
+
         seed_questions(questions_collection)
+
         question = select_random_question(
-            rooms_collection, questions_collection, room_code, data.get("category")
+            rooms_collection,
+            questions_collection,
+            room_code,
+            data.get("category"),
         )
+
         return question, 200
+
     except RoomNotFound as error:
         return {"error": str(error)}, 404
     except NoQuestionsAvailable as error:

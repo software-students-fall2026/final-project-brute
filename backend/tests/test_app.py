@@ -5,9 +5,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 
-from app import app
+from app import app, check_host_access
 from questions import NoQuestionsAvailable, RoomNotFound
-from rooms import NoEligiblePlayers, PlayerNotFound, RoomNotFound as RoomsRoomNotFound
+from rooms import (
+    NoEligiblePlayers,
+    PlayerNotFound,
+    RoomNotFound as RoomsRoomNotFound,
+    hash_host_token,
+)
 
 
 @pytest.fixture
@@ -28,6 +33,13 @@ def mongo_collections():
     with patch("app.mongo") as mongo:
         mongo.__getitem__.return_value = database
         yield mongo, rooms, questions
+
+
+@pytest.fixture
+def authorized_host():
+    """Isolate existing game logic tests from host authentication."""
+    with patch("app.check_host_access", return_value=None):
+        yield
 
 
 def test_health_checks_mongodb(client):
@@ -119,6 +131,7 @@ def test_create_room_returns_503_for_database_or_runtime_error(client, error):
     assert response.json == {"error": "Unable to create room."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_initializes_first_round(client, mongo_collections):
     _, rooms, questions = mongo_collections
     initial_room = {
@@ -161,6 +174,7 @@ def test_start_round_initializes_first_round(client, mongo_collections):
     select.assert_called_once_with(rooms, questions, "123456")
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_advances_after_current_round_has_question(
     client, mongo_collections
 ):
@@ -208,6 +222,7 @@ def test_start_round_advances_after_current_round_has_question(
     select.assert_called_once_with(rooms, questions, "123456")
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_does_not_advance_if_current_round_has_no_question(
     client, mongo_collections
 ):
@@ -254,6 +269,7 @@ def test_start_round_room_not_found(client, mongo_collections):
     assert response.json == {"error": "Room does not exist."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_no_questions_available(client, mongo_collections):
     _, rooms, _ = mongo_collections
     rooms.find_one.side_effect = [
@@ -279,6 +295,7 @@ def test_start_round_no_questions_available(client, mongo_collections):
     assert response.json == {"error": "No unused questions are available."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_room_disappears_before_second_read(client, mongo_collections):
     _, rooms, _ = mongo_collections
     rooms.find_one.side_effect = [
@@ -293,6 +310,7 @@ def test_start_round_room_disappears_before_second_read(client, mongo_collection
     assert response.json == {"error": "Room does not exist."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_handles_room_not_found_from_question_selection(
     client, mongo_collections
 ):
@@ -321,6 +339,7 @@ def test_start_round_database_error(client, mongo_collections):
     assert response.json == {"error": "Unable to start the round."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_success_with_category(client, mongo_collections):
     mongo, rooms, questions = mongo_collections
     expected_question = {
@@ -344,6 +363,7 @@ def test_get_next_question_success_with_category(client, mongo_collections):
     mongo.__getitem__.assert_called_with("hotseat")
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_success_without_request_body(client, mongo_collections):
     _, rooms, questions = mongo_collections
     expected_question = {
@@ -374,6 +394,7 @@ def test_get_next_question_rejects_non_object_json(client):
     assert response.json == {"error": "A JSON object is required."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_room_not_found(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
@@ -385,6 +406,7 @@ def test_get_next_question_room_not_found(client):
     assert response.json == {"error": "Room does not exist."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_no_questions_available(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
@@ -396,6 +418,7 @@ def test_get_next_question_no_questions_available(client):
     assert response.json == {"error": "No unused questions are available."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_invalid_category(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
@@ -410,6 +433,7 @@ def test_get_next_question_invalid_category(client):
     assert response.json == {"error": "Category must be a non-empty string."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_database_error_while_seeding(client):
     with patch(
         "app.seed_questions",
@@ -422,6 +446,7 @@ def test_get_next_question_database_error_while_seeding(client):
     select.assert_not_called()
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_get_next_question_database_error_while_selecting(client):
     with patch("app.seed_questions"), patch(
         "app.select_random_question",
@@ -433,6 +458,7 @@ def test_get_next_question_database_error_while_selecting(client):
     assert response.json == {"error": "Unable to retrieve question."}
 
 
+@pytest.mark.usefixtures("authorized_host")
 def test_start_round_returns_conflict_when_no_players_are_available(
     client, mongo_collections
 ):
@@ -534,3 +560,98 @@ def test_room_state_database_failure(client):
 
     assert response.status_code == 503
     assert response.json == {"error": "Unable to retrieve room."}
+
+
+def test_host_access_accepts_valid_token():
+    from app import check_host_access
+
+    token = "a" * 64
+    collection = MagicMock()
+
+    collection.find_one.return_value = {
+        "host_id": "p1",
+        "host_token_hash": hash_host_token(token),
+        "players": [
+            {"player_id": "p1", "nickname": "kiwiicyutii"},
+            {"player_id": "p2", "nickname": "Player2"},
+        ],
+    }
+
+    with app.test_request_context(headers={"Authorization": f"Bearer {token}"}):
+        assert check_host_access(collection, "123456", 2) is None
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "/rooms/123456/rounds/start",
+        "/rooms/123456/questions/next",
+    ],
+)
+def test_host_only_endpoints_reject_missing_token(client, mongo_collections, endpoint):
+    _, rooms, _ = mongo_collections
+
+    rooms.find_one.return_value = {
+        "host_id": "p1",
+        "host_token_hash": hash_host_token("a" * 64),
+        "players": [{"player_id": "p1"}],
+    }
+
+    response = client.post(endpoint)
+
+    assert response.status_code == 403
+    rooms.update_one.assert_not_called()
+
+
+def test_game_start_rejects_invalid_host_token(client, mongo_collections):
+    _, rooms, _ = mongo_collections
+
+    rooms.find_one.return_value = {
+        "host_id": "p1",
+        "host_token_hash": hash_host_token("a" * 64),
+        "players": [{"player_id": "p1"}],
+    }
+
+    response = client.post(
+        "/rooms/123456/rounds/start",
+        headers={"Authorization": f"Bearer {'b' * 64}"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_game_start_requires_two_players(client, mongo_collections):
+    _, rooms, _ = mongo_collections
+    token = "a" * 64
+
+    rooms.find_one.return_value = {
+        "host_id": "p1",
+        "host_token_hash": hash_host_token(token),
+        "players": [{"player_id": "p1"}],
+    }
+
+    response = client.post(
+        "/rooms/123456/rounds/start",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 409
+    assert response.json["error"] == ("At least two players are required.")
+
+
+def test_game_start_rejects_departed_host(client, mongo_collections):
+    _, rooms, _ = mongo_collections
+    token = "a" * 64
+
+    rooms.find_one.return_value = {
+        "host_id": "p1",
+        "host_token_hash": hash_host_token(token),
+        "players": [{"player_id": "p2"}],
+    }
+
+    response = client.post(
+        "/rooms/123456/rounds/start",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 403
