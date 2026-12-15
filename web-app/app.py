@@ -190,3 +190,41 @@ def room_page(room_code):
         )
 
     return render_screen(room, player_id)
+
+@app.get("/room/<room_code>/state")
+def lobby_state(room_code):
+    """Return live lobby information for the current player."""
+    player_id = session.get("player_id")
+    headers = {"Cache-Control": "no-store"}
+
+    if not player_id or session.get("room_code") != room_code:
+        return {"error": "You are not in this room."}, 403, headers
+
+    try:
+        room = fetch_room(room_code)
+    except BackendError as error:
+        if error.status_code == 404:
+            session.clear()
+
+        return {"error": str(error)}, error.status_code, headers
+
+    players = room["players"]
+
+    if not any(player["player_id"] == player_id for player in players):
+        session.clear()
+        return {"error": "You are no longer in this room."}, 403, headers
+
+    return {
+        "room_code": room_code,
+        "status": room["status"],
+        "player_count": len(players),
+        "is_host": room["host_id"] == player_id,
+        "players": [
+            {
+                "nickname": player["nickname"],
+                "is_host": player["player_id"] == room["host_id"],
+                "is_you": player["player_id"] == player_id,
+            }
+            for player in players
+        ],
+    }, 200, headers
