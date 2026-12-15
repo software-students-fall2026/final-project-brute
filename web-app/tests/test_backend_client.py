@@ -77,12 +77,12 @@ def test_backend_request_error_response():
 
 def test_create_game_calls_backend():
     with patch("backend_client.backend_request") as send:
-        create_game("Asri")
+        create_game("kiwiicyutii")
 
     send.assert_called_once_with(
         "POST",
         "/rooms",
-        {"nickname": "Asri"},
+        {"nickname": "kiwiicyutii"},
     )
 
 

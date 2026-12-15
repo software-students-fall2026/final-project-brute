@@ -13,7 +13,7 @@ class BackendError(Exception):
         self.status_code = status_code
 
 
-def backend_request(method, path, payload=None):
+def backend_request(method, path, payload=None, headers=None):
     """Send a request to the backend service."""
     base_url = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
 
@@ -22,6 +22,7 @@ def backend_request(method, path, payload=None):
             method,
             f"{base_url}{path}",
             json=payload,
+            headers=headers,
             timeout=5,
         )
     except requests.RequestException as error:
@@ -67,4 +68,15 @@ def fetch_room(room_code):
     return backend_request(
         "GET",
         f"/rooms/{room_code}",
+    )
+
+
+def start_game(room_code, host_token):
+    """Request the start of a multiplayer game."""
+    return backend_request(
+        "POST",
+        f"/rooms/{room_code}/start",
+        headers={
+            "Authorization": f"Bearer {host_token}",
+        },
     )

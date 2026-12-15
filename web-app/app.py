@@ -4,6 +4,7 @@ import requests
 
 from flask import (
     Flask,
+    flash,
     make_response,
     redirect,
     render_template,
@@ -17,6 +18,7 @@ from backend_client import (
     create_game,
     fetch_room,
     join_game,
+    start_game,
 )
 
 app = Flask(__name__)
@@ -62,6 +64,7 @@ def create_page():
     session["room_code"] = room["room_code"]
     session["player_id"] = room["player_id"]
     session["nickname"] = room["nickname"]
+    session["host_token"] = room["host_token"]
 
     return redirect(
         url_for(
@@ -141,6 +144,26 @@ def render_screen(room, player_id):
         context["locked"] = player_id in game_round.get("guessed_ids", [])
         return render_template("guess.html", **context)
     return render_template("lobby.html", **context)
+
+
+@app.post("/room/<room_code>/start")
+def start_game_page(room_code):
+    """Start the game using the host's authenticated session."""
+    if not session.get("player_id") or session.get("room_code") != room_code:
+        return redirect(url_for("join_page"))
+
+    host_token = session.get("host_token")
+
+    if not host_token:
+        flash("Only the host can start the game.")
+        return redirect(url_for("room_page", room_code=room_code))
+
+    try:
+        start_game(room_code, host_token)
+    except BackendError as error:
+        flash(str(error))
+
+    return redirect(url_for("room_page", room_code=room_code))
 
 
 @app.get("/health")

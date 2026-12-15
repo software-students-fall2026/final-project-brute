@@ -8,7 +8,7 @@ def build_room(status="waiting", **extra):
         "status": status,
         "current_round": 1,
         "players": [
-            {"player_id": "p1", "nickname": "Asri", "score": 0},
+            {"player_id": "p1", "nickname": "kiwiicyutii", "score": 0},
             {"player_id": "p2", "nickname": "Nishika", "score": 0},
         ],
     }
@@ -40,7 +40,7 @@ def test_lobby_lists_pin_and_players():
 
     assert "123456" in html
     assert "Players (2)" in html
-    assert "Asri" in html
+    assert "kiwiicyutii" in html
     assert "Nishika" in html
 
 

@@ -22,13 +22,14 @@ def test_create_game_success(client):
     room = {
         "room_code": "123456",
         "player_id": "p1",
-        "nickname": "Asri",
+        "nickname": "kiwiicyutii",
+        "host_token": "test-host-token",
     }
 
     with patch("app.create_game", return_value=room):
         response = client.post(
             "/create",
-            data={"nickname": "Asri"},
+            data={"nickname": "kiwiicyutii"},
         )
 
     assert response.status_code == 302
@@ -37,6 +38,7 @@ def test_create_game_success(client):
     with client.session_transaction() as state:
         assert state["room_code"] == "123456"
         assert state["player_id"] == "p1"
+        assert state["host_token"] == "test-host-token"
 
 
 def test_create_game_rejects_empty_nickname(client):
@@ -52,7 +54,7 @@ def test_create_game_backend_failure(client):
     ):
         response = client.post(
             "/create",
-            data={"nickname": "Asri"},
+            data={"nickname": "kiwiicyutii"},
         )
 
     assert response.status_code == 503
@@ -142,7 +144,7 @@ def test_room_displays_lobby(client):
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
             }
         ],
@@ -153,7 +155,7 @@ def test_room_displays_lobby(client):
         response = client.get("/room/123456")
 
     assert response.status_code == 200
-    assert b"Asri" in response.data
+    assert b"kiwiicyutii" in response.data
     assert b"123456" in response.data
 
 
@@ -169,7 +171,7 @@ def test_waiting_lobby_refreshes_automatically(client):
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
             }
         ],
@@ -196,7 +198,7 @@ def test_active_game_does_not_refresh_automatically(client):
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
             }
         ],
@@ -223,7 +225,7 @@ def test_lobby_displays_new_players(client):
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
             },
             {
@@ -239,6 +241,6 @@ def test_lobby_displays_new_players(client):
         response = client.get("/room/123456")
 
     assert response.status_code == 200
-    assert b"Asri" in response.data
+    assert b"kiwiicyutii" in response.data
     assert b"Alex" in response.data
     assert b"Players (2)" in response.data
