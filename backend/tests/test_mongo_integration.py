@@ -216,3 +216,87 @@ def test_start_game_persists_playable_round(real_client, real_database):
     assert repeated.status_code == 200
     assert repeated.json["current_round"] == 1
     assert repeated.json["round"]["question"] == question
+
+
+def test_playable_round_answers_and_scoring(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    ).json
+
+    room_code = created["room_code"]
+    host_id = created["player_id"]
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    ).json["player"]
+
+    tokens = {
+        host_id: created["host_token"],
+        joined["player_id"]: joined["player_token"],
+    }
+
+    started = real_client.post(
+        f"/rooms/{room_code}/start",
+        headers={"Authorization": f"Bearer {tokens[host_id]}"},
+    )
+
+    assert started.status_code == 200
+
+    hotseat_id = started.json["round"]["hotseat_id"]
+    guesser_id = next(player_id for player_id in tokens if player_id != hotseat_id)
+
+    endpoint = f"/rooms/{room_code}/rounds/1"
+
+    unauthorized = real_client.post(
+        f"{endpoint}/answer",
+        json={"player_id": hotseat_id, "choice": 0},
+    )
+
+    assert unauthorized.status_code == 403
+
+    answer = real_client.post(
+        f"{endpoint}/answer",
+        json={"player_id": hotseat_id, "choice": 0},
+        headers={"Authorization": f"Bearer {tokens[hotseat_id]}"},
+    )
+
+    assert answer.status_code == 200
+    assert "correct_answer" not in answer.json["round"]
+
+    repeated = real_client.post(
+        f"{endpoint}/answer",
+        json={"player_id": hotseat_id, "choice": 1},
+        headers={"Authorization": f"Bearer {tokens[hotseat_id]}"},
+    )
+
+    assert repeated.status_code == 409
+
+    guessed = real_client.post(
+        f"{endpoint}/guess",
+        json={"player_id": guesser_id, "choice": 0},
+        headers={"Authorization": f"Bearer {tokens[guesser_id]}"},
+    )
+
+    assert guessed.status_code == 200
+    assert guessed.json["status"] == "reveal"
+    assert guessed.json["round"]["correct_answer"] == 0
+
+    stored = real_database.rooms.find_one({"room_code": room_code})
+
+    assert stored["round_submissions"]["1"]["answer"] == 0
+    assert stored["round_submissions"]["1"]["guesses"][guesser_id] == 0
+
+    scores = {player["player_id"]: player["score"] for player in stored["players"]}
+
+    assert scores[guesser_id] == 100
+    assert scores[hotseat_id] == 0
+
+    duplicate = real_client.post(
+        f"{endpoint}/guess",
+        json={"player_id": guesser_id, "choice": 0},
+        headers={"Authorization": f"Bearer {tokens[guesser_id]}"},
+    )
+
+    assert duplicate.status_code == 409
