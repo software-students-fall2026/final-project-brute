@@ -1,0 +1,157 @@
+"""Tests for frontend multiplayer integration."""
+
+from unittest.mock import patch
+
+import pytest
+
+from app import app
+from backend_client import BackendError
+
+
+@pytest.fixture
+def client():
+    """Create a Flask test client."""
+    app.config.update(
+        TESTING=True,
+        SECRET_KEY="test-only-secret",
+    )
+    return app.test_client()
+
+
+def test_create_game_success(client):
+    room = {
+        "room_code": "123456",
+        "player_id": "p1",
+        "nickname": "Asri",
+    }
+
+    with patch("app.create_game", return_value=room):
+        response = client.post(
+            "/create",
+            data={"nickname": "Asri"},
+        )
+
+    assert response.status_code == 302
+    assert response.location == "/room/123456"
+
+    with client.session_transaction() as state:
+        assert state["room_code"] == "123456"
+        assert state["player_id"] == "p1"
+
+
+def test_create_game_rejects_empty_nickname(client):
+    response = client.post("/create", data={"nickname": ""})
+
+    assert response.status_code == 400
+
+
+def test_create_game_backend_failure(client):
+    with patch(
+        "app.create_game",
+        side_effect=BackendError("Server unavailable."),
+    ):
+        response = client.post(
+            "/create",
+            data={"nickname": "Asri"},
+        )
+
+    assert response.status_code == 503
+
+
+def test_join_game_success(client):
+    player = {
+        "player": {
+            "player_id": "p2",
+            "nickname": "Alex",
+        }
+    }
+
+    with patch("app.join_game", return_value=player):
+        response = client.post(
+            "/join",
+            data={
+                "room_code": "123456",
+                "nickname": "Alex",
+            },
+        )
+
+    assert response.status_code == 302
+    assert response.location == "/room/123456"
+
+    with client.session_transaction() as state:
+        assert state["player_id"] == "p2"
+        assert state["room_code"] == "123456"
+
+
+def test_join_game_rejects_invalid_pin(client):
+    response = client.post(
+        "/join",
+        data={
+            "room_code": "abc",
+            "nickname": "Alex",
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_join_game_rejects_empty_nickname(client):
+    response = client.post(
+        "/join",
+        data={
+            "room_code": "123456",
+            "nickname": "",
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_join_game_missing_room(client):
+    with patch(
+        "app.join_game",
+        side_effect=BackendError("Room does not exist.", 404),
+    ):
+        response = client.post(
+            "/join",
+            data={
+                "room_code": "123456",
+                "nickname": "Alex",
+            },
+        )
+
+    assert response.status_code == 404
+
+
+def test_room_requires_session(client):
+    response = client.get("/room/123456")
+
+    assert response.status_code == 302
+    assert response.location == "/join"
+
+
+def test_room_displays_lobby(client):
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "p1"
+
+    room = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "waiting",
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+            }
+        ],
+        "round": {},
+    }
+
+    with patch("app.fetch_room", return_value=room):
+        response = client.get("/room/123456")
+
+    assert response.status_code == 200
+    assert b"Asri" in response.data
+    assert b"123456" in response.data

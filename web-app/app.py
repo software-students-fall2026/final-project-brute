@@ -23,6 +23,7 @@ app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
+
 @app.get("/")
 def index():
     return render_template("index.html")
@@ -37,18 +38,24 @@ def create_page():
     nickname = request.form.get("nickname", "").strip()
 
     if not nickname or len(nickname) > 20:
-        return render_template(
-            "create.html",
-            error="Enter a nickname between 1 and 20 characters.",
-        ), 400
+        return (
+            render_template(
+                "create.html",
+                error="Enter a nickname between 1 and 20 characters.",
+            ),
+            400,
+        )
 
     try:
         room = create_game(nickname)
     except BackendError as error:
-        return render_template(
-            "create.html",
-            error=str(error),
-        ), error.status_code
+        return (
+            render_template(
+                "create.html",
+                error=str(error),
+            ),
+            error.status_code,
+        )
 
     session.clear()
     session["room_code"] = room["room_code"]
@@ -62,43 +69,45 @@ def create_page():
         )
     )
 
+
 @app.route("/join", methods=["GET", "POST"])
 def join_page():
     """Display the join form and register a player."""
     if request.method == "GET":
         return render_template("join.html")
 
-    room_code = request.form.get(
-        "room_code", ""
-    ).strip()
+    room_code = request.form.get("room_code", "").strip()
 
-    nickname = request.form.get(
-        "nickname", ""
-    ).strip()
+    nickname = request.form.get("nickname", "").strip()
 
-    if (
-        len(room_code) != 6
-        or not room_code.isascii()
-        or not room_code.isdigit()
-    ):
-        return render_template(
-            "join.html",
-            error="Enter a valid six-digit game PIN.",
-        ), 400
+    if len(room_code) != 6 or not room_code.isascii() or not room_code.isdigit():
+        return (
+            render_template(
+                "join.html",
+                error="Enter a valid six-digit game PIN.",
+            ),
+            400,
+        )
 
     if not nickname or len(nickname) > 20:
-        return render_template(
-            "join.html",
-            error="Enter a nickname between 1 and 20 characters.",
-        ), 400
+        return (
+            render_template(
+                "join.html",
+                error="Enter a nickname between 1 and 20 characters.",
+            ),
+            400,
+        )
 
     try:
         result = join_game(room_code, nickname)
     except BackendError as error:
-        return render_template(
-            "join.html",
-            error=str(error),
-        ), error.status_code
+        return (
+            render_template(
+                "join.html",
+                error=str(error),
+            ),
+            error.status_code,
+        )
 
     player = result["player"]
 
@@ -107,9 +116,8 @@ def join_page():
     session["player_id"] = player["player_id"]
     session["nickname"] = player["nickname"]
 
-    return redirect(
-        url_for("room_page", room_code=room_code)
-    )
+    return redirect(url_for("room_page", room_code=room_code))
+
 
 def render_screen(room, player_id):
     game_round = room.get("round") or {}
@@ -146,3 +154,39 @@ def health():
         pass
 
     return {"status": "unavailable", "dependency": "service"}, 503
+
+
+@app.get("/room/<room_code>")
+def room_page(room_code):
+    """Display the room associated with the player's session."""
+    player_id = session.get("player_id")
+
+    if not player_id or session.get("room_code") != room_code:
+        return redirect(url_for("join_page"))
+
+    try:
+        room = fetch_room(room_code)
+    except BackendError as error:
+        if error.status_code == 404:
+            session.clear()
+
+        return (
+            render_template(
+                "join.html",
+                error=str(error),
+            ),
+            error.status_code,
+        )
+
+    if not any(player["player_id"] == player_id for player in room["players"]):
+        session.clear()
+
+        return (
+            render_template(
+                "join.html",
+                error="You are no longer in this room.",
+            ),
+            403,
+        )
+
+    return render_screen(room, player_id)

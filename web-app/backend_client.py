@@ -15,9 +15,7 @@ class BackendError(Exception):
 
 def backend_request(method, path, payload=None):
     """Send a request to the backend service."""
-    base_url = os.getenv(
-        "BACKEND_URL", "http://localhost:8000"
-    ).rstrip("/")
+    base_url = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
 
     try:
         response = requests.request(
@@ -27,16 +25,12 @@ def backend_request(method, path, payload=None):
             timeout=5,
         )
     except requests.RequestException as error:
-        raise BackendError(
-            "Game server is unavailable. Please try again."
-        ) from error
+        raise BackendError("Game server is unavailable. Please try again.") from error
 
     try:
         data = response.json()
     except ValueError as error:
-        raise BackendError(
-            "Invalid response from the game server."
-        ) from error
+        raise BackendError("Invalid response from the game server.") from error
 
     if not isinstance(data, dict):
         raise BackendError("Invalid game server response.")
