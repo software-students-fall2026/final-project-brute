@@ -1,19 +1,33 @@
 import os
 
 import requests
-from flask import Flask, render_template
+
+from flask import (
+    Flask,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from backend_client import (
+    BackendError,
+    create_game,
+    fetch_room,
+    join_game,
+)
 
 app = Flask(__name__)
-
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 @app.get("/")
 def index():
     return render_template("index.html")
 
 
-@app.get("/create")
-def create_page():
-    return render_template("create.html")
 
 
 @app.get("/join")
