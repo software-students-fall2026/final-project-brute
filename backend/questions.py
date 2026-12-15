@@ -6,60 +6,75 @@ import uuid
 DEFAULT_QUESTIONS = [
     {
         "question_id": "q1",
+        "options": ["Red", "Blue", "Pink", "Green"],
         "question_text": "What is your favorite color?",
         "category": "Favorites",
         "is_active": True,
     },
     {
         "question_id": "q2",
+        "options": ["Pizza", "Sushi", "Pasta", "Tacos"],
         "question_text": "What is your favorite food?",
         "category": "Favorites",
         "is_active": True,
     },
     {
         "question_id": "q3",
+        "options": ["Japan", "Italy", "Greece", "Maldives"],
         "question_text": "What is your dream vacation destination?",
         "category": "Travel",
         "is_active": True,
     },
     {
         "question_id": "q4",
+        "options": ["Heights", "Spiders", "The dark", "Public speaking"],
         "question_text": "What is your biggest fear?",
         "category": "Personality",
         "is_active": True,
     },
     {
         "question_id": "q5",
+        "options": ["Interstellar", "Mean Girls", "Titanic", "The Avengers"],
         "question_text": "What is your favorite movie?",
         "category": "Entertainment",
         "is_active": True,
     },
     {
         "question_id": "q6",
+        "options": ["Software engineer", "Doctor", "Artist", "Entrepreneur"],
         "question_text": "What is your dream job?",
         "category": "Personality",
         "is_active": True,
     },
     {
         "question_id": "q7",
+        "options": [
+            "Family vacation",
+            "Birthday party",
+            "School trip",
+            "Playing with friends",
+        ],
         "question_text": "What is your favorite childhood memory?",
         "category": "Memories",
         "is_active": True,
     },
     {
         "question_id": "q8",
+        "options": ["Taylor Swift", "Rihanna", "Zendaya", "Beyonce"],
         "question_text": "Which celebrity would you want to meet?",
         "category": "Entertainment",
         "is_active": True,
     },
     {
         "question_id": "q9",
+        "options": ["Spring", "Summer", "Fall", "Winter"],
         "question_text": "What is your favorite season?",
         "category": "Favorites",
         "is_active": True,
     },
     {
         "question_id": "q10",
+        "options": ["New York", "Paris", "Tokyo", "London"],
         "question_text": "Where would you live if you could live anywhere?",
         "category": "Travel",
         "is_active": True,
@@ -233,3 +248,17 @@ def select_random_question(
     raise NoQuestionsAvailable(
         "Unable to assign a question to this round. Please retry."
     )
+
+
+def seed_game_questions(collection):
+    """Seed playable questions and upgrade existing database records."""
+    seed_questions(collection)
+
+    for question in DEFAULT_QUESTIONS:
+        collection.update_one(
+            {
+                "question_id": question["question_id"],
+                "options": {"$exists": False},
+            },
+            {"$set": {"options": question["options"]}},
+        )

@@ -7,6 +7,7 @@ from pymongo.errors import PyMongoError
 from questions import (
     NoQuestionsAvailable,
     RoomNotFound,
+    seed_game_questions,
     seed_questions,
     select_random_question,
 )
@@ -14,6 +15,7 @@ from rooms import (
     NoEligiblePlayers,
     PlayerNotFound,
     RoomNotFound as HotseatRoomNotFound,
+    begin_game,
     create_room,
     get_room_state,
     join_room,
@@ -237,3 +239,27 @@ def room_state_endpoint(room_code):
         return {"error": str(error)}, 404
     except PyMongoError:
         return {"error": "Unable to retrieve room."}, 503
+
+
+@app.post("/rooms/<room_code>/start")
+def start_game_endpoint(room_code):
+    """Allow the authenticated host to start the game."""
+    try:
+        database = mongo[app.config["MONGO_DATABASE"]]
+        access_error = check_host_access(
+            database["rooms"], room_code, minimum_players=2
+        )
+
+        if access_error is not None:
+            return access_error
+
+        seed_game_questions(database["questions"])
+
+        return begin_game(database["rooms"], database["questions"], room_code), 200
+
+    except HotseatRoomNotFound as error:
+        return {"error": str(error)}, 404
+    except ValueError as error:
+        return {"error": str(error)}, 409
+    except PyMongoError:
+        return {"error": "Unable to start the game."}, 503

@@ -173,3 +173,46 @@ def test_round_selection_uses_real_database(real_client, real_database):
         )
         is not None
     )
+
+
+def test_start_game_persists_playable_round(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    )
+    room_code = created.json["room_code"]
+    token = created.json["host_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = real_client.post(f"/rooms/{room_code}/start", headers=headers)
+    assert response.status_code == 409
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    )
+    assert joined.status_code == 201
+
+    unauthorized = real_client.post(f"/rooms/{room_code}/start")
+    assert unauthorized.status_code == 403
+
+    started = real_client.post(f"/rooms/{room_code}/start", headers=headers)
+    assert started.status_code == 200
+    assert started.json["status"] == "answering"
+
+    room = real_database.rooms.find_one({"room_code": room_code})
+    question = room["round_questions"]["1"]
+
+    assert room["current_round"] == 1
+    assert room["status"] == "answering"
+    assert len(question["options"]) == 4
+
+    stored_question = real_database.questions.find_one(
+        {"question_id": question["question_id"]}
+    )
+    assert stored_question["options"] == question["options"]
+
+    repeated = real_client.post(f"/rooms/{room_code}/start", headers=headers)
+    assert repeated.status_code == 200
+    assert repeated.json["current_round"] == 1
+    assert repeated.json["round"]["question"] == question

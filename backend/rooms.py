@@ -282,5 +282,88 @@ def get_room_state(collection, room_code):
             "question_id": question.get("question_id"),
             "question_text": question.get("question_text"),
             "category": question.get("category"),
+            **(
+                {
+                    "question": {
+                        "question_id": question.get("question_id"),
+                        "question_text": question.get("question_text"),
+                        "category": question.get("category"),
+                        "options": question["options"],
+                    }
+                }
+                if question.get("options")
+                else {}
+            ),
         },
     }
+
+
+def begin_game(rooms_collection, questions_collection, room_code):
+    """Initialize the first round using persisted MongoDB data."""
+    room = find_room(rooms_collection, room_code)
+
+    if room is None:
+        raise RoomNotFound("Room does not exist.")
+
+    if room["status"] == "answering":
+        return get_room_state(rooms_collection, room_code)
+
+    if room["status"] != "waiting" or room["current_round"] != 0:
+        raise ValueError("This game cannot be started again.")
+
+    if len(room["players"]) < 2:
+        raise ValueError("At least two players are required.")
+
+    results = list(
+        questions_collection.aggregate(
+            [
+                {
+                    "$match": {
+                        "is_active": {"$ne": False},
+                        "options.1": {"$exists": True},
+                        "question_id": {"$nin": room.get("used_question_ids", [])},
+                    }
+                },
+                {"$sample": {"size": 1}},
+            ]
+        )
+    )
+
+    if not results:
+        raise ValueError("No playable questions are available.")
+
+    question = {
+        key: results[0][key]
+        for key in ("question_id", "question_text", "category", "options")
+    }
+
+    hotseat = random.choice(room["players"])
+
+    result = rooms_collection.update_one(
+        {
+            "room_code": room_code,
+            "status": "waiting",
+            "current_round": 0,
+            "players": room["players"],
+        },
+        {
+            "$set": {
+                "status": "answering",
+                "current_round": 1,
+                "round_questions.1": question,
+                "round_hotseat_players.1": hotseat,
+                "last_hotseat_player_id": hotseat["player_id"],
+                "hotseat_rotation": [hotseat["player_id"]],
+            },
+            "$addToSet": {
+                "used_question_ids": question["question_id"],
+            },
+        },
+    )
+
+    state = get_room_state(rooms_collection, room_code)
+
+    if result.modified_count != 1 and state["status"] != "answering":
+        raise ValueError("The room changed. Please try again.")
+
+    return state
