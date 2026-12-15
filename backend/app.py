@@ -56,6 +56,7 @@ def create_room_endpoint():
         "player_id": room["host_id"],
         "nickname": room["players"][0]["nickname"],
         "status": room["status"],
+        "host_token": room["host_token"],
     }, 201
 
 

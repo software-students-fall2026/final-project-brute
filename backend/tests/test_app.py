@@ -56,22 +56,26 @@ def test_create_room_endpoint(client):
         "room_code": "123456",
         "host_id": "player1",
         "status": "waiting",
-        "players": [{"nickname": "Asri"}],
+        "players": [{"nickname": "kiwiicyutii"}],
+        "host_token": "test-host-token",
     }
 
     with patch("app.mongo") as mongo, patch(
         "app.create_room", return_value=expected_room
     ) as create:
-        response = client.post("/rooms", json={"nickname": "Asri"})
+        response = client.post("/rooms", json={"nickname": "kiwiicyutii"})
 
     assert response.status_code == 201
+
     assert response.json == {
         "room_code": "123456",
         "player_id": "player1",
-        "nickname": "Asri",
+        "nickname": "kiwiicyutii",
         "status": "waiting",
+        "host_token": "test-host-token",
     }
-    create.assert_called_once_with(mongo["hotseat"]["rooms"], "Asri")
+
+    create.assert_called_once_with(mongo["hotseat"]["rooms"], "kiwiicyutii")
 
 
 @pytest.mark.parametrize(
@@ -109,7 +113,7 @@ def test_create_room_invalid_nickname(client):
 )
 def test_create_room_returns_503_for_database_or_runtime_error(client, error):
     with patch("app.create_room", side_effect=error):
-        response = client.post("/rooms", json={"nickname": "Asri"})
+        response = client.post("/rooms", json={"nickname": "kiwiicyutii"})
 
     assert response.status_code == 503
     assert response.json == {"error": "Unable to create room."}
@@ -134,7 +138,7 @@ def test_start_round_initializes_first_round(client, mongo_collections):
     }
     rooms.find_one.side_effect = [initial_room, updated_room, updated_room]
 
-    expected_player = {"player_id": "p1", "nickname": "Asri"}
+    expected_player = {"player_id": "p1", "nickname": "kiwiicyutii"}
     with patch("app.seed_questions") as seed, patch(
         "app.select_random_question", return_value=expected_question
     ) as select, patch(
@@ -220,7 +224,7 @@ def test_start_round_does_not_advance_if_current_round_has_no_question(
     }
     rooms.find_one.side_effect = [room, room, room]
 
-    expected_player = {"player_id": "p1", "nickname": "Asri"}
+    expected_player = {"player_id": "p1", "nickname": "kiwiicyutii"}
     with patch("app.seed_questions"), patch(
         "app.select_random_question", return_value=expected_question
     ) as select, patch(

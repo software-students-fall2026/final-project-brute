@@ -3,6 +3,7 @@
 import random
 import secrets
 import uuid
+import hashlib
 from datetime import datetime, timezone
 
 from pymongo.errors import DuplicateKeyError
@@ -57,17 +58,58 @@ def build_room(nickname, room_code):
     }
 
 
+def generate_host_token():
+    """Generate a private credential for the game host."""
+    return secrets.token_hex(32)
+
+
+def hash_host_token(token):
+    """Return a digest of the host credential."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def is_host_token_valid(room, token):
+    """Verify the host credential against its stored digest."""
+    if not isinstance(token, str):
+        return False
+
+    if len(token) != 64 or not token.isascii():
+        return False
+
+    stored_hash = room.get("host_token_hash")
+
+    if not stored_hash:
+        return False
+
+    return secrets.compare_digest(
+        stored_hash,
+        hash_host_token(token),
+    )
+
+
 def create_room(collection, nickname):
+    """Create a multiplayer room with a private host credential."""
     nickname = validate_nickname(nickname)
     collection.create_index("room_code", unique=True)
+
     for _ in range(10):
         room_code = generate_room_code()
         room = build_room(nickname, room_code)
+
+        host_token = generate_host_token()
+        room["host_token_hash"] = hash_host_token(host_token)
+
         try:
             collection.insert_one(room)
-            return room
+
+            return {
+                **room,
+                "host_token": host_token,
+            }
+
         except DuplicateKeyError:
             continue
+
     raise RuntimeError("Unable to generate a unique room code.")
 
 

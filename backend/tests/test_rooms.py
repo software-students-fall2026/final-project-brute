@@ -18,6 +18,9 @@ from rooms import (
     generate_player_id,
     generate_room_code,
     validate_nickname,
+    generate_host_token,
+    hash_host_token,
+    is_host_token_valid,
 )
 
 
@@ -33,11 +36,11 @@ def test_player_ids_are_unique():
 
 
 def test_valid_nickname():
-    assert validate_nickname("Asri") == "Asri"
+    assert validate_nickname("kiwiicyutii") == "kiwiicyutii"
 
 
 def test_nickname_removes_whitespace():
-    assert validate_nickname("  Asri  ") == "Asri"
+    assert validate_nickname("  kiwiicyutii  ") == "kiwiicyutii"
 
 
 @pytest.mark.parametrize("nickname", ["", "   ", None, 123, "a" * 21])
@@ -47,13 +50,13 @@ def test_invalid_nickname(nickname):
 
 
 def test_build_room():
-    room = build_room("Asri", "123456")
+    room = build_room("kiwiicyutii", "123456")
 
     assert room["room_code"] == "123456"
     assert room["status"] == "waiting"
     assert room["current_round"] == 0
     assert len(room["players"]) == 1
-    assert room["players"][0]["nickname"] == "Asri"
+    assert room["players"][0]["nickname"] == "kiwiicyutii"
     assert room["players"][0]["score"] == 0
     assert room["host_id"] == room["players"][0]["player_id"]
 
@@ -61,11 +64,14 @@ def test_build_room():
 def test_create_room():
     collection = MagicMock()
 
-    room = create_room(collection, "Asri")
+    room = create_room(collection, "kiwiicyutii")
 
     collection.create_index.assert_called_once_with("room_code", unique=True)
-    collection.insert_one.assert_called_once_with(room)
-    assert room["players"][0]["nickname"] == "Asri"
+    stored_room = collection.insert_one.call_args.args[0]
+
+    assert "host_token" not in stored_room
+    assert stored_room["host_token_hash"] == hash_host_token(room["host_token"])
+    assert room["players"][0]["nickname"] == "kiwiicyutii"
 
 
 def test_create_room_retries_duplicate_code():
@@ -80,7 +86,7 @@ def test_create_room_retries_duplicate_code():
         "rooms.generate_room_code",
         side_effect=["123456", "654321"],
     ):
-        room = create_room(collection, "Asri")
+        room = create_room(collection, "kiwiicyutii")
 
     assert room["room_code"] == "654321"
     assert collection.insert_one.call_count == 2
@@ -91,7 +97,7 @@ def test_create_room_fails_after_maximum_retries():
     collection.insert_one.side_effect = DuplicateKeyError("Duplicate code")
 
     with pytest.raises(RuntimeError):
-        create_room(collection, "Asri")
+        create_room(collection, "kiwiicyutii")
 
     assert collection.insert_one.call_count == 10
 
@@ -111,7 +117,7 @@ def test_find_room():
 
 
 def test_build_room_initializes_hotseat_tracking():
-    room = build_room("Asri", "123456")
+    room = build_room("kiwiicyutii", "123456")
 
     assert room["last_hotseat_player_id"] is None
     assert room["round_hotseat_players"] == {}
@@ -425,7 +431,7 @@ def test_get_room_state():
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
             }
         ],
@@ -437,7 +443,7 @@ def test_get_room_state():
     assert state["host_id"] == "p1"
     assert state["status"] == "waiting"
     assert state["current_round"] == 0
-    assert state["players"][0]["nickname"] == "Asri"
+    assert state["players"][0]["nickname"] == "kiwiicyutii"
 
 
 def test_get_room_state_missing_room():
@@ -458,14 +464,14 @@ def test_get_room_state_includes_current_round():
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
             }
         ],
         "round_hotseat_players": {
             "1": {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
             }
         },
         "round_questions": {
@@ -495,7 +501,7 @@ def test_get_room_state_hides_private_information():
         "players": [
             {
                 "player_id": "p1",
-                "nickname": "Asri",
+                "nickname": "kiwiicyutii",
                 "score": 0,
                 "private_token": "secret",
             }
@@ -515,3 +521,44 @@ def test_get_room_state_hides_private_information():
     assert "private_token" not in state["players"][0]
     assert "secret_answer" not in state
     assert "correct_answer" not in state["round"]
+
+
+def test_host_token_generation():
+    first_token = generate_host_token()
+    second_token = generate_host_token()
+
+    assert len(first_token) == 64
+    assert first_token != second_token
+
+
+def test_valid_host_token():
+    token = generate_host_token()
+
+    room = {
+        "host_token_hash": hash_host_token(token),
+    }
+
+    assert is_host_token_valid(room, token)
+
+
+def test_invalid_host_token():
+    token = generate_host_token()
+
+    room = {
+        "host_token_hash": hash_host_token(token),
+    }
+
+    assert not is_host_token_valid(room, generate_host_token())
+
+
+@pytest.mark.parametrize("token", [None, "", 123, "invalid"])
+def test_malformed_host_token(token):
+    room = {
+        "host_token_hash": hash_host_token(generate_host_token()),
+    }
+
+    assert not is_host_token_valid(room, token)
+
+
+def test_room_without_host_credentials():
+    assert not is_host_token_valid({}, generate_host_token())
