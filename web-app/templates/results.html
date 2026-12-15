@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Round Results | Hotseat{% endblock %}
+{% block content %}
+<section class="card">
+  <p class="label">Round {{ room.current_round }} results</p>
+
+  <h1 class="question">
+    {{ game_round.question.question_text }}
+  </h1>
+
+  <p class="label">{{ hotseat_name }} selected</p>
+
+  <h2>
+    {{ game_round.question.options[game_round.correct_answer] }}
+  </h2>
+
+  <h2>Leaderboard</h2>
+
+  <ol class="players">
+    {% for player in room.players|sort(attribute="score", reverse=true) %}
+    <li>
+      {{ player.nickname }}
+      {% if player.player_id == player_id %}
+      <span class="badge badge-you">You</span>
+      {% endif %}
+      <strong>{{ player.score }} points</strong>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}
