@@ -167,14 +167,18 @@ def get_next_question(room_code):
     except PyMongoError:
         return {"error": "Unable to retrieve question."}, 503
 
+
 @app.get("/rooms/<room_code>")
 def room_state_endpoint(room_code):
     """Retrieve the public state of a multiplayer room."""
     try:
-        return get_room_state(
-            mongo["hotseat"]["rooms"],
-            room_code,
-        ), 200
+        return (
+            get_room_state(
+                mongo["hotseat"]["rooms"],
+                room_code,
+            ),
+            200,
+        )
     except HotseatRoomNotFound as error:
         return {"error": str(error)}, 404
     except PyMongoError:

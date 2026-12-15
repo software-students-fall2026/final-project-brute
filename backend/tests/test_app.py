@@ -493,3 +493,40 @@ def test_leave_room_unknown_player(client):
         response = client.delete("/rooms/123456/players/missing")
     assert response.status_code == 404
     assert response.json == {"error": "Player does not exist in this room."}
+
+
+def test_room_state_endpoint(client):
+    state = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "waiting",
+        "players": [],
+    }
+
+    with patch("app.get_room_state", return_value=state):
+        response = client.get("/rooms/123456")
+
+    assert response.status_code == 200
+    assert response.json == state
+
+
+def test_room_state_missing_room(client):
+    with patch(
+        "app.get_room_state",
+        side_effect=RoomsRoomNotFound("Room does not exist."),
+    ):
+        response = client.get("/rooms/999999")
+
+    assert response.status_code == 404
+    assert response.json == {"error": "Room does not exist."}
+
+
+def test_room_state_database_failure(client):
+    with patch(
+        "app.get_room_state",
+        side_effect=PyMongoError("Database unavailable"),
+    ):
+        response = client.get("/rooms/123456")
+
+    assert response.status_code == 503
+    assert response.json == {"error": "Unable to retrieve room."}

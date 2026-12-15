@@ -8,6 +8,7 @@ from rooms import (
     create_room,
     find_room,
     get_eligible_players,
+    get_room_state,
     join_room,
     leave_room,
     PlayerNotFound,
@@ -412,3 +413,105 @@ def test_new_player_is_eligible_during_current_rotation():
         "hotseat_rotation": ["p1", "p2"],
     }
     assert get_eligible_players(collection, "123456") == [players[2]]
+
+
+def test_get_room_state():
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "waiting",
+        "current_round": 0,
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+            }
+        ],
+    }
+
+    state = get_room_state(collection, "123456")
+
+    assert state["room_code"] == "123456"
+    assert state["host_id"] == "p1"
+    assert state["status"] == "waiting"
+    assert state["current_round"] == 0
+    assert state["players"][0]["nickname"] == "Asri"
+
+
+def test_get_room_state_missing_room():
+    collection = MagicMock()
+    collection.find_one.return_value = None
+
+    with pytest.raises(RoomNotFound):
+        get_room_state(collection, "999999")
+
+
+def test_get_room_state_includes_current_round():
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "answering",
+        "current_round": 1,
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+            }
+        ],
+        "round_hotseat_players": {
+            "1": {
+                "player_id": "p1",
+                "nickname": "Asri",
+            }
+        },
+        "round_questions": {
+            "1": {
+                "question_id": "q1",
+                "question_text": "Favorite color?",
+                "category": "Favorites",
+            }
+        },
+    }
+
+    state = get_room_state(collection, "123456")
+
+    assert state["current_round"] == 1
+    assert state["round"]["hotseat_id"] == "p1"
+    assert state["round"]["question_id"] == "q1"
+    assert state["round"]["question_text"] == ("Favorite color?")
+
+
+def test_get_room_state_hides_private_information():
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "answering",
+        "current_round": 1,
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+                "private_token": "secret",
+            }
+        ],
+        "round_questions": {
+            "1": {
+                "question_id": "q1",
+                "question_text": "Favorite color?",
+                "correct_answer": "Blue",
+            }
+        },
+        "secret_answer": "Blue",
+    }
+
+    state = get_room_state(collection, "123456")
+
+    assert "private_token" not in state["players"][0]
+    assert "secret_answer" not in state
+    assert "correct_answer" not in state["round"]

@@ -141,8 +141,7 @@ def get_eligible_players(collection, room_code):
 
 
 def select_random_hotseat_player(collection, room_code):
-    """Assign one player per round, giving each current player one turn per cycle.
-    """
+    """Assign one player per round, giving each current player one turn per cycle."""
     for _ in range(10):
         room = find_room(collection, room_code)
         if room is None:
@@ -208,6 +207,7 @@ def select_random_hotseat_player(collection, room_code):
         return assigned
     raise RuntimeError("Unable to select a hotseat player. Please try again.")
 
+
 def get_room_state(collection, room_code):
     """Return public multiplayer room and round information."""
     room = find_room(collection, room_code)
@@ -218,13 +218,9 @@ def get_room_state(collection, room_code):
     current_round = room.get("current_round", 0)
     round_key = str(current_round)
 
-    hotseat = room.get(
-        "round_hotseat_players", {}
-    ).get(round_key) or {}
+    hotseat = room.get("round_hotseat_players", {}).get(round_key) or {}
 
-    question = room.get(
-        "round_questions", {}
-    ).get(round_key) or {}
+    question = room.get("round_questions", {}).get(round_key) or {}
 
     return {
         "room_code": room["room_code"],
