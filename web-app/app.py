@@ -22,11 +22,25 @@ def join_page():
 
 
 def render_screen(room, player_id):
+    game_round = room.get("round") or {}
+    hotseat_id = game_round.get("hotseat_id")
     context = {
         "room": room,
+        "game_round": game_round,
         "player_id": player_id,
         "is_host": room["host_id"] == player_id,
+        "hotseat_name": "",
     }
+    for player in room["players"]:
+        if player["player_id"] == hotseat_id:
+            context["hotseat_name"] = player["nickname"]
+
+    if room["status"] == "answering" and player_id == hotseat_id:
+        context["locked"] = game_round.get("answered", False)
+        return render_template("hotseat.html", **context)
+    if room["status"] == "answering":
+        context["locked"] = player_id in game_round.get("guessed_ids", [])
+        return render_template("guess.html", **context)
     return render_template("lobby.html", **context)
 
 
