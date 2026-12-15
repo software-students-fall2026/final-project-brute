@@ -324,15 +324,79 @@ def test_rotation_resets_after_all_current_players_have_played():
         "room_code": "123456",
         "current_round": 4,
         "players": players,
+        "last_hotseat_player_id": "p2",
         "hotseat_rotation": ["p1", "p2"],
         "round_hotseat_players": {},
     }
     collection.update_one.return_value.modified_count = 1
     with patch("rooms.random.choice", return_value=players[0]) as choose:
-        select_random_hotseat_player(collection, "123456")
-    choose.assert_called_once_with(players)
+        selected = select_random_hotseat_player(collection, "123456")
+    choose.assert_called_once_with([players[0]])
+    assert selected == players[0]
     update = collection.update_one.call_args.args[1]
     assert update["$set"]["hotseat_rotation"] == ["p1"]
+
+
+def test_rotation_reset_does_not_repeat_last_player():
+    players = [
+        {"player_id": "host", "nickname": "Host"},
+        {"player_id": "guest", "nickname": "Guest"},
+    ]
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "current_round": 5,
+        "players": players,
+        "last_hotseat_player_id": "guest",
+        "hotseat_rotation": ["host", "guest"],
+        "round_hotseat_players": {},
+    }
+    collection.update_one.return_value.modified_count = 1
+
+    with patch("rooms.random.choice", return_value=players[0]) as choose:
+        selected = select_random_hotseat_player(collection, "123456")
+
+    choose.assert_called_once_with([players[0]])
+    assert selected == players[0]
+    update = collection.update_one.call_args.args[1]
+    assert update["$set"]["last_hotseat_player_id"] == "host"
+    assert update["$set"]["hotseat_rotation"] == ["host"]
+
+
+def test_rotation_reset_allows_repeat_when_only_one_player_exists():
+    player = {"player_id": "host", "nickname": "Host"}
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "current_round": 5,
+        "players": [player],
+        "last_hotseat_player_id": "host",
+        "hotseat_rotation": ["host"],
+        "round_hotseat_players": {},
+    }
+    collection.update_one.return_value.modified_count = 1
+
+    with patch("rooms.random.choice", return_value=player) as choose:
+        selected = select_random_hotseat_player(collection, "123456")
+
+    choose.assert_called_once_with([player])
+    assert selected == player
+
+
+def test_get_eligible_players_after_completed_rotation_excludes_last_player():
+    players = [
+        {"player_id": "host", "nickname": "Host"},
+        {"player_id": "guest", "nickname": "Guest"},
+    ]
+    collection = MagicMock()
+    collection.find_one.return_value = {
+        "room_code": "123456",
+        "players": players,
+        "last_hotseat_player_id": "guest",
+        "hotseat_rotation": ["host", "guest"],
+    }
+
+    assert get_eligible_players(collection, "123456") == [players[0]]
 
 
 def test_new_player_is_eligible_during_current_rotation():

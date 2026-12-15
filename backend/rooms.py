@@ -130,6 +130,13 @@ def get_eligible_players(collection, room_code):
         completed_ids = [previous_id] if previous_id else []
     completed = set(completed_ids)
     eligible = [p for p in players if p.get("player_id") not in completed]
+    if eligible:
+        return eligible
+
+    # A new cycle starts after everyone has played, but the last player from
+    # the previous cycle must sit out the first selection when possible.
+    previous_id = room.get("last_hotseat_player_id")
+    eligible = [p for p in players if p.get("player_id") != previous_id]
     return eligible or players
 
 
@@ -161,7 +168,14 @@ def select_random_hotseat_player(collection, room_code):
         eligible = [p for p in players if p.get("player_id") not in completed]
         next_rotation = list(completed)
         if not eligible:
-            eligible = players
+            # Start a fresh cycle without immediately repeating the player
+            # who occupied the hotseat at the end of the previous cycle.
+            previous_id = room.get("last_hotseat_player_id")
+            eligible = [
+                player for player in players if player.get("player_id") != previous_id
+            ]
+            if not eligible:
+                eligible = players
             next_rotation = []
 
         selected = random.choice(eligible)
