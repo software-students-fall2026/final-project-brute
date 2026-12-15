@@ -244,3 +244,27 @@ def test_lobby_displays_new_players(client):
     assert b"kiwiicyutii" in response.data
     assert b"Alex" in response.data
     assert b"Players (2)" in response.data
+
+
+def test_response_requires_player_session(client):
+    response = client.post(
+        "/room/123456/answer",
+        data={"answer": "0", "round_number": "1"},
+    )
+
+    assert response.status_code == 302
+    assert response.location.endswith("/join")
+
+
+def test_response_requires_player_credentials(client):
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "player1"
+
+    response = client.post(
+        "/room/123456/guess",
+        data={"guess": "0", "round_number": "1"},
+    )
+
+    assert response.status_code == 302
+    assert response.location.endswith("/room/123456")
