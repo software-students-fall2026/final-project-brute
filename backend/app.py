@@ -4,6 +4,11 @@ from flask import Flask, request
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from gameplay import (
+    SubmissionConflict,
+    SubmissionForbidden,
+    submit_response,
+)
 from questions import (
     NoQuestionsAvailable,
     RoomNotFound,
@@ -263,3 +268,45 @@ def start_game_endpoint(room_code):
         return {"error": str(error)}, 409
     except PyMongoError:
         return {"error": "Unable to start the game."}, 503
+
+
+@app.post("/rooms/<room_code>/rounds/<int:round_number>/<action>")
+def submit_response_endpoint(room_code, round_number, action):
+    """Accept an authenticated answer or guess."""
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return {"error": "A JSON object is required."}, 400
+
+    token = request.headers.get("Authorization", "").removeprefix("Bearer ")
+
+    try:
+        return (
+            submit_response(
+                mongo[app.config["MONGO_DATABASE"]]["rooms"],
+                room_code,
+                round_number,
+                data.get("player_id"),
+                token,
+                data.get("choice"),
+                action,
+            ),
+            200,
+        )
+
+    except (
+        HotseatRoomNotFound,
+        SubmissionForbidden,
+        SubmissionConflict,
+        ValueError,
+    ) as error:
+        codes = {
+            HotseatRoomNotFound: 404,
+            SubmissionForbidden: 403,
+            SubmissionConflict: 409,
+            ValueError: 400,
+        }
+        return {"error": str(error)}, codes[type(error)]
+
+    except PyMongoError:
+        return {"error": "Unable to save the response."}, 503
