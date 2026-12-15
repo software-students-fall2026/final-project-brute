@@ -155,3 +155,90 @@ def test_room_displays_lobby(client):
     assert response.status_code == 200
     assert b"Asri" in response.data
     assert b"123456" in response.data
+
+
+def test_waiting_lobby_refreshes_automatically(client):
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "p1"
+
+    room = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "waiting",
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+            }
+        ],
+        "round": {},
+    }
+
+    with patch("app.fetch_room", return_value=room):
+        response = client.get("/room/123456")
+
+    assert response.status_code == 200
+    assert response.headers["Refresh"] == "2"
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_active_game_does_not_refresh_automatically(client):
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "p1"
+
+    room = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "answering",
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+            }
+        ],
+    }
+
+    with patch("app.fetch_room", return_value=room), patch(
+        "app.render_screen", return_value="Active game"
+    ):
+        response = client.get("/room/123456")
+
+    assert response.status_code == 200
+    assert "Refresh" not in response.headers
+
+
+def test_lobby_displays_new_players(client):
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "p1"
+
+    room = {
+        "room_code": "123456",
+        "host_id": "p1",
+        "status": "waiting",
+        "players": [
+            {
+                "player_id": "p1",
+                "nickname": "Asri",
+                "score": 0,
+            },
+            {
+                "player_id": "p2",
+                "nickname": "Alex",
+                "score": 0,
+            },
+        ],
+        "round": {},
+    }
+
+    with patch("app.fetch_room", return_value=room):
+        response = client.get("/room/123456")
+
+    assert response.status_code == 200
+    assert b"Asri" in response.data
+    assert b"Alex" in response.data
+    assert b"Players (2)" in response.data
