@@ -6,7 +6,7 @@ import uuid
 import pytest
 
 import app as app_module
-from rooms import hash_host_token
+from rooms import find_room, hash_host_token
 
 
 @pytest.fixture
@@ -53,6 +53,23 @@ def test_create_room_persists_in_mongodb(real_client, real_database):
     stored_room = real_database.rooms.find_one({"room_code": data["room_code"]})
 
     assert stored_room is not None
+    assert stored_room["room_code"] == data["room_code"]
+    assert len(data["room_code"]) == 6
+    assert data["room_code"].isdigit()
+    assert data["nickname"] == "kiwiicyutii"
+    assert data["status"] == "waiting"
+    assert len(stored_room["players"]) == 1
+
+    indexes = real_database.rooms.index_information()
+    assert any(
+        index.get("unique") and index["key"] == [("room_code", 1)]
+        for index in indexes.values()
+    )
+
+    retrieved = find_room(real_database.rooms, data["room_code"])
+    assert retrieved is not None
+    assert retrieved["room_code"] == data["room_code"]
+    assert "_id" not in retrieved
     assert stored_room["host_id"] == data["player_id"]
     assert stored_room["players"][0]["nickname"] == "kiwiicyutii"
     assert stored_room["players"][0]["score"] == 0
@@ -102,6 +119,11 @@ def test_player_join_and_leave_persist(real_client, real_database):
     stored_room = real_database.rooms.find_one({"room_code": room_code})
 
     assert len(stored_room["players"]) == 1
+    assert left.json == {"status": "left"}
+
+    final_state = real_client.get(f"/rooms/{room_code}")
+    assert final_state.status_code == 200
+    assert len(final_state.json["players"]) == 1
 
 
 def test_round_selection_uses_real_database(real_client, real_database):

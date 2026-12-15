@@ -61,19 +61,6 @@ def test_build_room():
     assert room["host_id"] == room["players"][0]["player_id"]
 
 
-def test_create_room():
-    collection = MagicMock()
-
-    room = create_room(collection, "kiwiicyutii")
-
-    collection.create_index.assert_called_once_with("room_code", unique=True)
-    stored_room = collection.insert_one.call_args.args[0]
-
-    assert "host_token" not in stored_room
-    assert stored_room["host_token_hash"] == hash_host_token(room["host_token"])
-    assert room["players"][0]["nickname"] == "kiwiicyutii"
-
-
 def test_create_room_retries_duplicate_code():
     collection = MagicMock()
 
@@ -100,20 +87,6 @@ def test_create_room_fails_after_maximum_retries():
         create_room(collection, "kiwiicyutii")
 
     assert collection.insert_one.call_count == 10
-
-
-def test_find_room():
-    collection = MagicMock()
-    collection.find_one.return_value = {"room_code": "123456"}
-
-    room = find_room(collection, "123456")
-
-    assert room["room_code"] == "123456"
-
-    collection.find_one.assert_called_once_with(
-        {"room_code": "123456"},
-        {"_id": 0},
-    )
 
 
 def test_build_room_initializes_hotseat_tracking():
@@ -249,21 +222,6 @@ def test_select_random_hotseat_player_raises_when_room_has_no_players():
 
     with pytest.raises(NoEligiblePlayers):
         select_random_hotseat_player(collection, "123456")
-
-
-def test_join_room_adds_new_player():
-    collection = MagicMock()
-    collection.find_one.return_value = {"room_code": "123456", "players": []}
-    collection.update_one.return_value.modified_count = 1
-
-    with patch("rooms.generate_player_id", return_value="p2"):
-        player = join_room(collection, "123456", "Nishika")
-
-    assert player == {"player_id": "p2", "nickname": "Nishika", "score": 0}
-    collection.update_one.assert_called_once_with(
-        {"room_code": "123456", "players.player_id": {"$ne": "p2"}},
-        {"$push": {"players": player}},
-    )
 
 
 def test_join_room_rejects_missing_room():

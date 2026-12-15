@@ -215,10 +215,9 @@ def get_next_question(room_code):
 
     except RoomNotFound as error:
         return {"error": str(error)}, 404
-    except NoQuestionsAvailable as error:
-        return {"error": str(error)}, 409
-    except ValueError as error:
-        return {"error": str(error)}, 400
+    except (NoQuestionsAvailable, ValueError) as error:
+        status_code = 409 if isinstance(error, NoQuestionsAvailable) else 400
+        return {"error": str(error)}, status_code
     except PyMongoError:
         return {"error": "Unable to retrieve question."}, 503
 

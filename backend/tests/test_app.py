@@ -63,33 +63,6 @@ def test_health_when_database_cannot_be_reached(client):
     }
 
 
-def test_create_room_endpoint(client):
-    expected_room = {
-        "room_code": "123456",
-        "host_id": "player1",
-        "status": "waiting",
-        "players": [{"nickname": "kiwiicyutii"}],
-        "host_token": "test-host-token",
-    }
-
-    with patch("app.mongo") as mongo, patch(
-        "app.create_room", return_value=expected_room
-    ) as create:
-        response = client.post("/rooms", json={"nickname": "kiwiicyutii"})
-
-    assert response.status_code == 201
-
-    assert response.json == {
-        "room_code": "123456",
-        "player_id": "player1",
-        "nickname": "kiwiicyutii",
-        "status": "waiting",
-        "host_token": "test-host-token",
-    }
-
-    create.assert_called_once_with(mongo["hotseat"]["rooms"], "kiwiicyutii")
-
-
 @pytest.mark.parametrize(
     "payload",
     [None, ["not", "an", "object"], "not an object"],
@@ -485,15 +458,6 @@ def test_start_round_returns_conflict_when_no_players_are_available(
     assert response.json == {"error": "No players are available for hotseat selection."}
 
 
-def test_join_room_endpoint(client):
-    player = {"player_id": "p2", "nickname": "Nishika", "score": 0}
-    with patch("app.join_room", return_value=player) as join:
-        response = client.post("/rooms/123456/players", json={"nickname": "Nishika"})
-    assert response.status_code == 201
-    assert response.json == {"player": player}
-    join.assert_called_once()
-
-
 def test_join_room_rejects_invalid_json(client):
     response = client.post("/rooms/123456/players", json=["invalid"])
     assert response.status_code == 400
@@ -505,14 +469,6 @@ def test_join_room_missing_room(client):
     with patch("app.join_room", side_effect=RoomsRoomNotFound("Room does not exist.")):
         response = client.post("/rooms/123456/players", json={"nickname": "Nishika"})
     assert response.status_code == 404
-
-
-def test_leave_room_endpoint(client):
-    with patch("app.leave_room", return_value=True) as leave:
-        response = client.delete("/rooms/123456/players/p2")
-    assert response.status_code == 200
-    assert response.json == {"status": "left"}
-    leave.assert_called_once()
 
 
 def test_leave_room_unknown_player(client):
@@ -563,7 +519,6 @@ def test_room_state_database_failure(client):
 
 
 def test_host_access_accepts_valid_token():
-    from app import check_host_access
 
     token = "a" * 64
     collection = MagicMock()
