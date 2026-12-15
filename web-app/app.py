@@ -28,12 +28,88 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/create", methods=["GET", "POST"])
+def create_page():
+    """Display the create form and register a game host."""
+    if request.method == "GET":
+        return render_template("create.html")
 
+    nickname = request.form.get("nickname", "").strip()
 
-@app.get("/join")
+    if not nickname or len(nickname) > 20:
+        return render_template(
+            "create.html",
+            error="Enter a nickname between 1 and 20 characters.",
+        ), 400
+
+    try:
+        room = create_game(nickname)
+    except BackendError as error:
+        return render_template(
+            "create.html",
+            error=str(error),
+        ), error.status_code
+
+    session.clear()
+    session["room_code"] = room["room_code"]
+    session["player_id"] = room["player_id"]
+    session["nickname"] = room["nickname"]
+
+    return redirect(
+        url_for(
+            "room_page",
+            room_code=room["room_code"],
+        )
+    )
+
+@app.route("/join", methods=["GET", "POST"])
 def join_page():
-    return render_template("join.html")
+    """Display the join form and register a player."""
+    if request.method == "GET":
+        return render_template("join.html")
 
+    room_code = request.form.get(
+        "room_code", ""
+    ).strip()
+
+    nickname = request.form.get(
+        "nickname", ""
+    ).strip()
+
+    if (
+        len(room_code) != 6
+        or not room_code.isascii()
+        or not room_code.isdigit()
+    ):
+        return render_template(
+            "join.html",
+            error="Enter a valid six-digit game PIN.",
+        ), 400
+
+    if not nickname or len(nickname) > 20:
+        return render_template(
+            "join.html",
+            error="Enter a nickname between 1 and 20 characters.",
+        ), 400
+
+    try:
+        result = join_game(room_code, nickname)
+    except BackendError as error:
+        return render_template(
+            "join.html",
+            error=str(error),
+        ), error.status_code
+
+    player = result["player"]
+
+    session.clear()
+    session["room_code"] = room_code
+    session["player_id"] = player["player_id"]
+    session["nickname"] = player["nickname"]
+
+    return redirect(
+        url_for("room_page", room_code=room_code)
+    )
 
 def render_screen(room, player_id):
     game_round = room.get("round") or {}
