@@ -23,6 +23,7 @@ from rooms import (
 )
 
 app = Flask(__name__)
+app.config["MONGO_DATABASE"] = os.getenv("MONGO_DATABASE", "hotseat")
 
 mongo = MongoClient(
     os.getenv("MONGO_URI", "mongodb://localhost:27017/"),
@@ -47,7 +48,9 @@ def create_room_endpoint():
     if not isinstance(data, dict):
         return {"error": "A JSON object is required."}, 400
     try:
-        room = create_room(mongo["hotseat"]["rooms"], data.get("nickname"))
+        room = create_room(
+            mongo[app.config["MONGO_DATABASE"]]["rooms"], data.get("nickname")
+        )
     except ValueError as error:
         return {"error": str(error)}, 400
     except (PyMongoError, RuntimeError):
@@ -67,7 +70,11 @@ def join_room_endpoint(room_code):
     if not isinstance(data, dict):
         return {"error": "A JSON object is required."}, 400
     try:
-        player = join_room(mongo["hotseat"]["rooms"], room_code, data.get("nickname"))
+        player = join_room(
+            mongo[app.config["MONGO_DATABASE"]]["rooms"],
+            room_code,
+            data.get("nickname"),
+        )
         return {"player": player}, 201
     except HotseatRoomNotFound as error:
         return {"error": str(error)}, 404
@@ -80,7 +87,7 @@ def join_room_endpoint(room_code):
 @app.delete("/rooms/<room_code>/players/<player_id>")
 def leave_room_endpoint(room_code, player_id):
     try:
-        leave_room(mongo["hotseat"]["rooms"], room_code, player_id)
+        leave_room(mongo[app.config["MONGO_DATABASE"]]["rooms"], room_code, player_id)
         return {"status": "left"}, 200
     except HotseatRoomNotFound as error:
         return {"error": str(error)}, 404
@@ -118,8 +125,8 @@ def check_host_access(collection, room_code, minimum_players=0):
 # pylint: disable=too-many-return-statements
 def start_round(room_code):
     try:
-        questions_collection = mongo["hotseat"]["questions"]
-        rooms_collection = mongo["hotseat"]["rooms"]
+        questions_collection = mongo[app.config["MONGO_DATABASE"]]["questions"]
+        rooms_collection = mongo[app.config["MONGO_DATABASE"]]["rooms"]
 
         access_error = check_host_access(rooms_collection, room_code, minimum_players=2)
 
@@ -187,8 +194,8 @@ def get_next_question(room_code):
         return {"error": "A JSON object is required."}, 400
 
     try:
-        questions_collection = mongo["hotseat"]["questions"]
-        rooms_collection = mongo["hotseat"]["rooms"]
+        questions_collection = mongo[app.config["MONGO_DATABASE"]]["questions"]
+        rooms_collection = mongo[app.config["MONGO_DATABASE"]]["rooms"]
 
         access_error = check_host_access(rooms_collection, room_code)
 
@@ -222,7 +229,7 @@ def room_state_endpoint(room_code):
     try:
         return (
             get_room_state(
-                mongo["hotseat"]["rooms"],
+                mongo[app.config["MONGO_DATABASE"]]["rooms"],
                 room_code,
             ),
             200,
