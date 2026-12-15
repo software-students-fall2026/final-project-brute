@@ -11,6 +11,7 @@
   {% else %}
   <p class="muted">Pick your real answer. Nobody sees it until the reveal.</p>
   <form method="post" action="/room/{{ room.room_code }}/answer">
+    <input type="hidden" name="round_number" value="{{ room.current_round }}">
     {{ options(game_round.question.options, "answer") }}
   </form>
   {% endif %}

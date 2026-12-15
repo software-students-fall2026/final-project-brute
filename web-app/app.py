@@ -19,6 +19,7 @@ from backend_client import (
     fetch_room,
     join_game,
     start_game,
+    submit_game_response,
 )
 
 app = Flask(__name__)
@@ -119,6 +120,7 @@ def join_page():
     session["room_code"] = room_code
     session["player_id"] = player["player_id"]
     session["nickname"] = player["nickname"]
+    session["player_token"] = player.get("player_token")
 
     return redirect(url_for("room_page", room_code=room_code))
 
@@ -143,6 +145,9 @@ def render_screen(room, player_id):
     if room["status"] == "answering":
         context["locked"] = player_id in game_round.get("guessed_ids", [])
         return render_template("guess.html", **context)
+    if room["status"] == "reveal":
+        return render_template("results.html", **context)
+
     return render_template("lobby.html", **context)
 
 
@@ -160,6 +165,30 @@ def start_game_page(room_code):
 
     try:
         start_game(room_code, host_token)
+    except BackendError as error:
+        flash(str(error))
+
+    return redirect(url_for("room_page", room_code=room_code))
+
+
+@app.post("/room/<room_code>/<any(answer,guess):action>")
+def submit_response_page(room_code, action):
+    """Submit an authenticated player response."""
+    player_id = session.get("player_id")
+
+    if not player_id or session.get("room_code") != room_code:
+        return redirect(url_for("join_page"))
+
+    token = session.get("player_token") or session.get("host_token")
+    choice = request.form.get(action, type=int)
+    round_number = request.form.get("round_number", type=int)
+
+    if not token or choice is None or not round_number:
+        flash("Unable to submit your response. Please try again.")
+        return redirect(url_for("room_page", room_code=room_code))
+
+    try:
+        submit_game_response(room_code, round_number, player_id, token, choice, action)
     except BackendError as error:
         flash(str(error))
 
@@ -219,5 +248,10 @@ def room_page(room_code):
 
     if room["status"] == "waiting":
         response.headers["Refresh"] = "2"
+    elif room["status"] in ("answering", "reveal"):
+        game_round = room.get("round") or {}
+
+        if "answered" in game_round:
+            response.headers["Refresh"] = "2"
 
     return response

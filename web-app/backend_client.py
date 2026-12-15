@@ -80,3 +80,13 @@ def start_game(room_code, host_token):
             "Authorization": f"Bearer {host_token}",
         },
     )
+
+
+def submit_game_response(room_code, round_number, player_id, token, choice, action):
+    """Submit a player's answer or guess to the backend."""
+    return backend_request(
+        "POST",
+        f"/rooms/{room_code}/rounds/{round_number}/{action}",
+        {"player_id": player_id, "choice": choice},
+        headers={"Authorization": f"Bearer {token}"},
+    )
