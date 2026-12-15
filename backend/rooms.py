@@ -212,3 +212,24 @@ def select_random_hotseat_player(collection, room_code):
     if assigned is not None:
         return assigned
     raise RuntimeError("Unable to select a hotseat player. Please try again.")
+def get_room_state(collection, room_code):
+    """Return public multiplayer room information."""
+    room = find_room(collection, room_code)
+
+    if room is None:
+        raise RoomNotFound("Room does not exist.")
+
+    return {
+        "room_code": room["room_code"],
+        "host_id": room["host_id"],
+        "status": room["status"],
+        "players": [
+            {
+                "player_id": player["player_id"],
+                "nickname": player["nickname"],
+                "score": player.get("score", 0),
+            }
+            for player in room.get("players", [])
+        ],
+        "current_round": room.get("current_round", 0),
+    }
