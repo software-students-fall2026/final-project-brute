@@ -7,7 +7,7 @@ from pymongo.errors import PyMongoError, ServerSelectionTimeoutError
 
 from app import app
 from questions import NoQuestionsAvailable, RoomNotFound
-from rooms import NoEligiblePlayers
+from rooms import NoEligiblePlayers, PlayerNotFound, RoomNotFound as RoomsRoomNotFound
 
 
 @pytest.fixture
@@ -453,3 +453,43 @@ def test_start_round_returns_conflict_when_no_players_are_available(
 
     assert response.status_code == 409
     assert response.json == {"error": "No players are available for hotseat selection."}
+
+
+def test_join_room_endpoint(client):
+    player = {"player_id": "p2", "nickname": "Nishika", "score": 0}
+    with patch("app.join_room", return_value=player) as join:
+        response = client.post("/rooms/123456/players", json={"nickname": "Nishika"})
+    assert response.status_code == 201
+    assert response.json == {"player": player}
+    join.assert_called_once()
+
+
+def test_join_room_rejects_invalid_json(client):
+    response = client.post("/rooms/123456/players", json=["invalid"])
+    assert response.status_code == 400
+    assert response.json == {"error": "A JSON object is required."}
+
+
+def test_join_room_missing_room(client):
+
+    with patch("app.join_room", side_effect=RoomsRoomNotFound("Room does not exist.")):
+        response = client.post("/rooms/123456/players", json={"nickname": "Nishika"})
+    assert response.status_code == 404
+
+
+def test_leave_room_endpoint(client):
+    with patch("app.leave_room", return_value=True) as leave:
+        response = client.delete("/rooms/123456/players/p2")
+    assert response.status_code == 200
+    assert response.json == {"status": "left"}
+    leave.assert_called_once()
+
+
+def test_leave_room_unknown_player(client):
+    with patch(
+        "app.leave_room",
+        side_effect=PlayerNotFound("Player does not exist in this room."),
+    ):
+        response = client.delete("/rooms/123456/players/missing")
+    assert response.status_code == 404
+    assert response.json == {"error": "Player does not exist in this room."}
