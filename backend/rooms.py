@@ -142,11 +142,6 @@ def get_eligible_players(collection, room_code):
 
 def select_random_hotseat_player(collection, room_code):
     """Assign one player per round, giving each current player one turn per cycle.
-
-    The rotation is persisted as player IDs. New players are absent from the
-    completed list and therefore become eligible immediately. Departed players
-    are removed from that list by leave_room. Once everyone has played, the
-    next selection starts a fresh cycle.
     """
     for _ in range(10):
         room = find_room(collection, room_code)
@@ -212,12 +207,24 @@ def select_random_hotseat_player(collection, room_code):
     if assigned is not None:
         return assigned
     raise RuntimeError("Unable to select a hotseat player. Please try again.")
+
 def get_room_state(collection, room_code):
-    """Return public multiplayer room information."""
+    """Return public multiplayer room and round information."""
     room = find_room(collection, room_code)
 
     if room is None:
         raise RoomNotFound("Room does not exist.")
+
+    current_round = room.get("current_round", 0)
+    round_key = str(current_round)
+
+    hotseat = room.get(
+        "round_hotseat_players", {}
+    ).get(round_key) or {}
+
+    question = room.get(
+        "round_questions", {}
+    ).get(round_key) or {}
 
     return {
         "room_code": room["room_code"],
@@ -231,5 +238,11 @@ def get_room_state(collection, room_code):
             }
             for player in room.get("players", [])
         ],
-        "current_round": room.get("current_round", 0),
+        "current_round": current_round,
+        "round": {
+            "hotseat_id": hotseat.get("player_id"),
+            "question_id": question.get("question_id"),
+            "question_text": question.get("question_text"),
+            "category": question.get("category"),
+        },
     }
