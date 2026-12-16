@@ -268,3 +268,60 @@ def test_response_requires_player_credentials(client):
 
     assert response.status_code == 302
     assert response.location.endswith("/room/123456")
+
+
+def test_next_round_requires_player_session(client):
+    response = client.post(
+        "/room/123456/next",
+        data={"round_number": "1"},
+    )
+
+    assert response.status_code == 302
+    assert response.location.endswith("/join")
+
+
+def test_next_round_requires_host_credentials(client):
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "player1"
+
+    response = client.post(
+        "/room/123456/next",
+        data={"round_number": "1"},
+    )
+
+    assert response.status_code == 302
+    assert response.location.endswith("/room/123456")
+
+
+def test_completed_game_displays_final_winner(client):
+    from app import render_screen
+
+    room = {
+        "room_code": "123456",
+        "host_id": "player1",
+        "status": "completed",
+        "current_round": 10,
+        "players": [
+            {
+                "player_id": "player1",
+                "nickname": "kiwiicyutii",
+                "score": 500,
+            },
+            {
+                "player_id": "player2",
+                "nickname": "Player2",
+                "score": 300,
+            },
+        ],
+        "round": {"hotseat_id": "player2"},
+    }
+
+    with client.application.test_request_context():
+        html = render_screen(room, "player1")
+
+    assert "Game Complete!" in html
+    assert "Winner" in html
+    assert "kiwiicyutii" in html
+    assert "500 points" in html
+    assert "Next Round" not in html
