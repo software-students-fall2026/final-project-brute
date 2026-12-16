@@ -1,10 +1,10 @@
 :root {
-  --bg: #1d1340;
-  --card: #ffffff;
-  --text: #1f1d2b;
-  --muted: #6b6880;
-  --primary: #ff5a5f;
-  --secondary: #3a2f73;
+  --bg: #f4f1eb;
+  --card: #fffdf9;
+  --text: #221e1b;
+  --muted: #625a54;
+  --primary: #b82d39;
+  --secondary: #272321;
   --error: #c62828;
   --radius: 14px;
 }
@@ -27,7 +27,7 @@ body {
 }
 
 .logo {
-  color: #ffffff;
+  color: var(--text);
   font-size: 1.4rem;
   font-weight: 800;
   text-decoration: none;
@@ -41,13 +41,25 @@ body {
 
 .card {
   background: var(--card);
+  border: 1px solid #ddd5cc;
   border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  padding: clamp(20px, 5vw, 36px);
 }
 
 .hero {
-  text-align: center;
+  text-align: left;
+}
+
+.hero h1 {
+  max-width: 13ch;
+  font-size: clamp(2.2rem, 7vw, 3.5rem);
+  line-height: 1.03;
+  letter-spacing: -0.045em;
+}
+
+.hero .actions {
+  padding-top: 20px;
+  border-top: 1px solid #ddd5cc;
 }
 
 h1 {
