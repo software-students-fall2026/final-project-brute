@@ -90,3 +90,13 @@ def submit_game_response(room_code, round_number, player_id, token, choice, acti
         {"player_id": player_id, "choice": choice},
         headers={"Authorization": f"Bearer {token}"},
     )
+
+
+def advance_game_round(room_code, round_number, host_token):
+    """Advance the current game using host credentials."""
+    return backend_request(
+        "POST",
+        f"/rooms/{room_code}/rounds/advance",
+        {"round_number": round_number},
+        headers={"Authorization": f"Bearer {host_token}"},
+    )

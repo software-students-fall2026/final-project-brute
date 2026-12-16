@@ -15,6 +15,7 @@ from flask import (
 
 from backend_client import (
     BackendError,
+    advance_game_round,
     create_game,
     fetch_room,
     join_game,
@@ -145,7 +146,7 @@ def render_screen(room, player_id):
     if room["status"] == "answering":
         context["locked"] = player_id in game_round.get("guessed_ids", [])
         return render_template("guess.html", **context)
-    if room["status"] == "reveal":
+    if room["status"] in ("reveal", "completed"):
         return render_template("results.html", **context)
 
     return render_template("lobby.html", **context)
@@ -189,6 +190,27 @@ def submit_response_page(room_code, action):
 
     try:
         submit_game_response(room_code, round_number, player_id, token, choice, action)
+    except BackendError as error:
+        flash(str(error))
+
+    return redirect(url_for("room_page", room_code=room_code))
+
+
+@app.post("/room/<room_code>/next")
+def advance_game_page(room_code):
+    """Advance the game from the results screen."""
+    if not session.get("player_id") or session.get("room_code") != room_code:
+        return redirect(url_for("join_page"))
+
+    token = session.get("host_token")
+    round_number = request.form.get("round_number", type=int)
+
+    if not token or not round_number:
+        flash("Only the host can advance the game.")
+        return redirect(url_for("room_page", room_code=room_code))
+
+    try:
+        advance_game_round(room_code, round_number, token)
     except BackendError as error:
         flash(str(error))
 
