@@ -1,0 +1,14 @@
+{% macro leaderboard(standings, player_id) %}
+<ol class="leaderboard">
+  {% for entry in standings %}
+  <li class="{{ 'leader' if entry.rank == 1 }}">
+    <span class="rank">{{ entry.rank }}</span>
+    <span class="name">
+      {{ entry.nickname }}
+      {% if entry.player_id == player_id %}<span class="badge badge-you">You</span>{% endif %}
+    </span>
+    <span class="score">{{ entry.score }} points</span>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
