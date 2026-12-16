@@ -8,6 +8,7 @@ document.querySelectorAll(".timer").forEach((timer) => {
     const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     count.textContent = left;
     fill.style.width = `${Math.min(100, (left / total) * 100)}%`;
+    timer.classList.toggle("timer-warning", left > 0 && left <= 5);
     if (left === 0) {
       timer.classList.add("timer-done");
       document.querySelectorAll(".option").forEach((button) => {
