@@ -7,10 +7,13 @@
   <p class="label">{{ hotseat_name }} is in the hotseat</p>
   <h1 class="question">{{ game_round.question.question_text }}</h1>
   {% if locked %}
-  <p class="notice">Guess locked in. Correct guesses earn more the faster they come in.</p>
+  <p class="notice">Guess locked in. Correct guesses earn 100 points.</p>
+  {% elif game_round.answered is defined and not game_round.answered %}
+  <p class="notice">Waiting for {{ hotseat_name }} to lock in their answer.</p>
   {% else %}
   <p class="muted">What did {{ hotseat_name }} pick?</p>
   <form method="post" action="/room/{{ room.room_code }}/guess">
+    <input type="hidden" name="round_number" value="{{ room.current_round }}">
     {{ options(game_round.question.options, "guess") }}
   </form>
   {% endif %}

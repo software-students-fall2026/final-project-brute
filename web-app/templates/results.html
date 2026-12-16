@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Results | Hotseat{% endblock %}
+{% block content %}
+<section class="card">
+
+  {% if room.status == "completed" %}
+  <h1>Game Complete!</h1>
+
+  {% if room.players %}
+  {% set highest = room.players|map(attribute="score")|max %}
+
+  <h2>Winner</h2>
+  <p>
+    {{ room.players|selectattr("score", "equalto", highest)
+       |map(attribute="nickname")|join(", ") }}
+  </p>
+
+  <p>{{ highest }} points</p>
+  {% endif %}
+
+  {% else %}
+  <p class="label">Round {{ room.current_round }} of 10</p>
+
+  <h1 class="question">
+    {{ game_round.question.question_text }}
+  </h1>
+
+  {% if game_round.correct_answer is not none %}
+  <p class="label">{{ hotseat_name }} selected</p>
+  <h2>
+    {{ game_round.question.options[game_round.correct_answer] }}
+  </h2>
+  {% else %}
+  <p class="notice">Time expired before the hotseat player answered.</p>
+  {% endif %}
+
+  {% endif %}
+
+  <h2>Leaderboard</h2>
+
+  <ol class="players">
+    {% for player in room.players|sort(attribute="score", reverse=true) %}
+    <li>
+      {{ player.nickname }}
+      {% if player.player_id == player_id %}
+      <span class="badge badge-you">You</span>
+      {% endif %}
+      <strong>{{ player.score }} points</strong>
+    </li>
+    {% endfor %}
+  </ol>
+
+  {% if room.status == "completed" %}
+  <a class="btn btn-primary" href="/">Return Home</a>
+
+  {% elif is_host %}
+  <form method="post" action="/room/{{ room.room_code }}/next">
+    <input type="hidden" name="round_number" value="{{ room.current_round }}">
+    <button type="submit" class="btn btn-primary">
+      {% if room.current_round >= 10 %}
+      Finish Game
+      {% else %}
+      Next Round
+      {% endif %}
+    </button>
+  </form>
+
+  {% else %}
+  <p class="muted">Waiting for the host to continue.</p>
+  {% endif %}
+
+</section>
+{% endblock %}
