@@ -20,6 +20,7 @@ from rooms import (
     NoEligiblePlayers,
     PlayerNotFound,
     RoomNotFound as HotseatRoomNotFound,
+    advance_game,
     begin_game,
     create_room,
     get_room_state,
@@ -146,6 +147,9 @@ def start_round(room_code):
 
         if room is None:
             return {"error": "Room does not exist."}, 404
+        if room.get("status") in ("answering", "reveal", "completed"):
+            return {"error": "Use the game progression endpoint."}, 409
+
         current_round = room.get("current_round", 0)
         round_key = str(current_round)
         if current_round == 0:
@@ -310,3 +314,42 @@ def submit_response_endpoint(room_code, round_number, action):
 
     except PyMongoError:
         return {"error": "Unable to save the response."}, 503
+
+
+@app.post("/rooms/<room_code>/rounds/advance")
+def advance_game_endpoint(room_code):
+    """Allow the authenticated host to advance a finished round."""
+    data = request.get_json(silent=True)
+
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("round_number"), int)
+        or isinstance(data.get("round_number"), bool)
+        or data["round_number"] < 1
+    ):
+        return {"error": "A valid round number is required."}, 400
+
+    try:
+        database = mongo[app.config["MONGO_DATABASE"]]
+
+        access_error = check_host_access(database["rooms"], room_code)
+
+        if access_error is not None:
+            return access_error
+
+        return (
+            advance_game(
+                database["rooms"],
+                database["questions"],
+                room_code,
+                data["round_number"],
+            ),
+            200,
+        )
+
+    except HotseatRoomNotFound as error:
+        return {"error": str(error)}, 404
+    except ValueError as error:
+        return {"error": str(error)}, 409
+    except PyMongoError:
+        return {"error": "Unable to advance the game."}, 503

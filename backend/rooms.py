@@ -393,3 +393,108 @@ def begin_game(rooms_collection, questions_collection, room_code):
         raise ValueError("The room changed. Please try again.")
 
     return state
+
+
+TOTAL_ROUNDS = 10
+
+
+def advance_game(rooms_collection, questions_collection, room_code, expected_round):
+    """Advance a completed round or finish the multiplayer game."""
+    room = find_room(rooms_collection, room_code)
+
+    if room is None:
+        raise RoomNotFound("Room does not exist.")
+
+    if room["status"] == "completed":
+        return get_room_state(rooms_collection, room_code)
+
+    if room["current_round"] > expected_round:
+        return get_room_state(rooms_collection, room_code)
+
+    if room["status"] != "reveal" or room["current_round"] != expected_round:
+        raise ValueError("The current round must finish before advancing.")
+
+    query = {
+        "room_code": room_code,
+        "status": "reveal",
+        "current_round": expected_round,
+        "players": room["players"],
+    }
+
+    if expected_round >= TOTAL_ROUNDS or len(room["players"]) < 2:
+        changes = {"status": "completed"}
+        update = {"$set": changes}
+
+    else:
+        results = list(
+            questions_collection.aggregate(
+                [
+                    {
+                        "$match": {
+                            "is_active": {"$ne": False},
+                            "options.1": {"$exists": True},
+                            "question_id": {"$nin": room.get("used_question_ids", [])},
+                        }
+                    },
+                    {"$sample": {"size": 1}},
+                ]
+            )
+        )
+
+        if not results:
+            raise ValueError("No unused playable questions are available.")
+
+        question = {
+            key: results[0][key]
+            for key in ("question_id", "question_text", "category", "options")
+        }
+
+        eligible = get_eligible_players(rooms_collection, room_code)
+
+        if not eligible:
+            raise ValueError("No eligible hotseat players are available.")
+
+        selected = random.choice(eligible)
+
+        hotseat = {
+            "player_id": selected["player_id"],
+            "nickname": selected["nickname"],
+            "score": selected.get("score", 0),
+        }
+
+        rotation = room.get("hotseat_rotation", [])
+
+        if all(player["player_id"] in rotation for player in room["players"]):
+            rotation = []
+
+        next_round = expected_round + 1
+
+        changes = {
+            "status": "answering",
+            "current_round": next_round,
+            "round_deadline": new_deadline(),
+            f"round_questions.{next_round}": question,
+            f"round_hotseat_players.{next_round}": hotseat,
+            "last_hotseat_player_id": hotseat["player_id"],
+            "hotseat_rotation": rotation + [hotseat["player_id"]],
+        }
+
+        update = {
+            "$set": changes,
+            "$addToSet": {
+                "used_question_ids": question["question_id"],
+            },
+        }
+
+    result = rooms_collection.update_one(query, update)
+
+    state = get_room_state(rooms_collection, room_code)
+
+    if (
+        result.modified_count != 1
+        and state["status"] != "completed"
+        and state["current_round"] == expected_round
+    ):
+        raise ValueError("The game changed. Please try again.")
+
+    return state
