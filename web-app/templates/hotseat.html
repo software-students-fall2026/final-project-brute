@@ -3,6 +3,7 @@
 {% block title %}Your turn | Hotseat{% endblock %}
 {% block content %}
 <section class="card">
+  {% include "_progress.html" %}
   {% include "_timer.html" %}
   <p class="label">Your turn in the hotseat</p>
   <h1 class="question">{{ game_round.question.question_text }}</h1>

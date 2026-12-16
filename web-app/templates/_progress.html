@@ -1,0 +1,6 @@
+<div class="progress">
+  <span class="label">Round {{ room.current_round }} of {{ TOTAL_ROUNDS }}</span>
+  <div class="progress-bar">
+    <div class="progress-fill" style="width: {{ (room.current_round * 100 // TOTAL_ROUNDS)|int }}%"></div>
+  </div>
+</div>

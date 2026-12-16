@@ -27,6 +27,7 @@ app = Flask(__name__)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.jinja_env.globals["TOTAL_ROUNDS"] = 10
 
 
 @app.get("/")
