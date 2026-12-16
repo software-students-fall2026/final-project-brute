@@ -256,3 +256,14 @@ h1 {
 .timer-done .timer-count {
   color: var(--error);
 }
+
+:focus-visible {
+  outline: 3px solid #ffd23f;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-fill {
+    transition: none;
+  }
+}
