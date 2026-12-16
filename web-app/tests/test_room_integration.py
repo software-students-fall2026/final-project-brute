@@ -325,3 +325,110 @@ def test_completed_game_displays_final_winner(client):
     assert "kiwiicyutii" in html
     assert "500 points" in html
     assert "Next Round" not in html
+
+
+@pytest.fixture
+def signed_in_host(client):
+    """Use the session that a successful create request would establish."""
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = "host"
+        state["host_token"] = "host-token"
+    return client
+
+
+@pytest.fixture
+def waiting_room():
+    """Provide room data for a lobby render."""
+    return {
+        "room_code": "123456",
+        "host_id": "host",
+        "status": "waiting",
+        "players": [{"player_id": "host", "nickname": "Taylor", "score": 0}],
+        "round": {},
+    }
+
+
+@pytest.mark.parametrize("player_id", ["host", "guest"])
+def test_lobby_refresh_button_targets_current_room(client, waiting_room, player_id):
+    waiting_room["players"].append(
+        {"player_id": "guest", "nickname": "Avery", "score": 0}
+    )
+    with client.session_transaction() as state:
+        state["room_code"] = "123456"
+        state["player_id"] = player_id
+
+    with patch("app.fetch_room", return_value=waiting_room):
+        response = client.get("/room/123456")
+
+    assert response.status_code == 200
+    assert b'<form method="get" action="/room/123456">' in response.data
+    assert b">Refresh lobby</button>" in response.data
+    assert response.headers["Refresh"] == "2"
+
+
+@pytest.mark.parametrize("status", [404, 503])
+def test_room_error_only_clears_session_if_room_is_missing(signed_in_host, status):
+    message = "Could not load the room."
+
+    with patch("app.fetch_room", side_effect=BackendError(message, status)):
+        response = signed_in_host.get("/room/123456")
+
+    assert response.status_code == status
+    assert message in response.get_data(as_text=True)
+    with signed_in_host.session_transaction() as state:
+        if status == 404:
+            assert "room_code" not in state
+            assert "host_token" not in state
+        else:
+            assert state["room_code"] == "123456"
+            assert state["host_token"] == "host-token"
+
+
+def test_player_removed_from_room_loses_local_session(signed_in_host, waiting_room):
+    waiting_room["players"] = [{"player_id": "guest", "nickname": "Avery", "score": 0}]
+
+    with patch("app.fetch_room", return_value=waiting_room):
+        response = signed_in_host.get("/room/123456")
+
+    assert response.status_code == 403
+    assert b"You are no longer in this room." in response.data
+    with signed_in_host.session_transaction() as state:
+        assert "player_id" not in state
+        assert "host_token" not in state
+
+
+@pytest.mark.parametrize(
+    ("action", "operation", "form", "expected_arguments"),
+    [
+        ("start", "start_game", {}, ("123456", "host-token")),
+        (
+            "next",
+            "advance_game_round",
+            {"round_number": "1"},
+            ("123456", 1, "host-token"),
+        ),
+        (
+            "answer",
+            "submit_game_response",
+            {"answer": "0", "round_number": "1"},
+            ("123456", 1, "host", "host-token", 0, "answer"),
+        ),
+    ],
+)
+def test_game_action_failure_is_shown_in_room(
+    signed_in_host, waiting_room, action, operation, form, expected_arguments
+):
+    message = "Please try that again."
+
+    with patch(
+        f"app.{operation}", side_effect=BackendError(message, 503)
+    ) as call, patch("app.fetch_room", return_value=waiting_room):
+        response = signed_in_host.post(
+            f"/room/123456/{action}", data=form, follow_redirects=True
+        )
+
+    call.assert_called_once_with(*expected_arguments)
+    assert response.status_code == 200
+    assert response.request.path == "/room/123456"
+    assert message in response.get_data(as_text=True)
