@@ -300,3 +300,40 @@ def test_playable_round_answers_and_scoring(real_client, real_database):
     )
 
     assert duplicate.status_code == 409
+
+
+def test_expired_round_finishes_without_hotseat_answer(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    ).json
+
+    room_code = created["room_code"]
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    )
+
+    assert joined.status_code == 201
+
+    started = real_client.post(
+        f"/rooms/{room_code}/start",
+        headers={"Authorization": f"Bearer {created['host_token']}"},
+    )
+
+    assert started.status_code == 200
+    assert started.json["round"]["seconds_left"] > 0
+
+    real_database.rooms.update_one(
+        {"room_code": room_code},
+        {"$set": {"round_deadline": 1}},
+    )
+
+    state = real_client.get(f"/rooms/{room_code}")
+
+    assert state.status_code == 200
+    assert state.json["status"] == "reveal"
+    assert state.json["round"]["correct_answer"] is None
+
+    assert all(player["score"] == 0 for player in state.json["players"])

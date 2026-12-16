@@ -10,9 +10,17 @@
 
   <p class="label">{{ hotseat_name }} selected</p>
 
+  {% if game_round.correct_answer is not none %}
+  {% if game_round.correct_answer is not none %}
   <h2>
     {{ game_round.question.options[game_round.correct_answer] }}
   </h2>
+  {% else %}
+  <p class="notice">Time expired before the hotseat player answered.</p>
+  {% endif %}
+  {% else %}
+  <p class="notice">Time expired before the hotseat player answered.</p>
+  {% endif %}
 
   <h2>Leaderboard</h2>
 
