@@ -358,3 +358,43 @@ h1 {
 .timer-done .timer-count {
   color: var(--error);
 }
+
+:focus-visible {
+  outline: 3px solid #ffd23f;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-fill {
+    transition: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .card {
+    padding: 18px;
+  }
+
+  .pin {
+    font-size: 2rem;
+  }
+}
+
+@media (min-width: 640px) {
+  .container {
+    max-width: 760px;
+    padding-top: 24px;
+  }
+
+  .card {
+    padding: 36px;
+  }
+
+  .actions {
+    flex-direction: row;
+  }
+
+  .options {
+    grid-template-columns: 1fr 1fr;
+  }
+}
