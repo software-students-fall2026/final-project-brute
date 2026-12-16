@@ -277,3 +277,29 @@ def room_page(room_code):
             response.headers["Refresh"] = "2"
 
     return response
+
+
+@app.errorhandler(404)
+def page_not_found(_error):
+    return (
+        render_template(
+            "error.html",
+            code=404,
+            title="Page not found",
+            message="That page doesn't exist. Check the link or head back home.",
+        ),
+        404,
+    )
+
+
+@app.errorhandler(500)
+def server_error(_error):
+    return (
+        render_template(
+            "error.html",
+            code=500,
+            title="Something went wrong",
+            message="The game hit an unexpected error. Try again in a moment.",
+        ),
+        500,
+    )
