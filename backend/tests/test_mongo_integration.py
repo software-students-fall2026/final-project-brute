@@ -337,3 +337,276 @@ def test_expired_round_finishes_without_hotseat_answer(real_client, real_databas
     assert state.json["round"]["correct_answer"] is None
 
     assert all(player["score"] == 0 for player in state.json["players"])
+
+
+def test_complete_ten_round_game(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    ).json
+
+    room_code = created["room_code"]
+    host_id = created["player_id"]
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    ).json["player"]
+
+    tokens = {
+        host_id: created["host_token"],
+        joined["player_id"]: joined["player_token"],
+    }
+
+    host_headers = {"Authorization": f"Bearer {tokens[host_id]}"}
+
+    state = real_client.post(
+        f"/rooms/{room_code}/start",
+        headers=host_headers,
+    )
+
+    assert state.status_code == 200
+
+    questions = set()
+    previous_hotseat = None
+
+    for round_number in range(1, 11):
+        assert state.json["current_round"] == round_number
+        assert state.json["status"] == "answering"
+
+        current = state.json["round"]
+        question_id = current["question"]["question_id"]
+        hotseat_id = current["hotseat_id"]
+
+        assert question_id not in questions
+        questions.add(question_id)
+
+        if previous_hotseat is not None:
+            assert hotseat_id != previous_hotseat
+
+        previous_hotseat = hotseat_id
+
+        guesser_id = next(player_id for player_id in tokens if player_id != hotseat_id)
+
+        endpoint = f"/rooms/{room_code}/rounds/{round_number}"
+
+        answered = real_client.post(
+            f"{endpoint}/answer",
+            json={"player_id": hotseat_id, "choice": 0},
+            headers={"Authorization": f"Bearer {tokens[hotseat_id]}"},
+        )
+
+        assert answered.status_code == 200
+
+        guessed = real_client.post(
+            f"{endpoint}/guess",
+            json={"player_id": guesser_id, "choice": 0},
+            headers={"Authorization": f"Bearer {tokens[guesser_id]}"},
+        )
+
+        assert guessed.status_code == 200
+        assert guessed.json["status"] == "reveal"
+
+        state = real_client.post(
+            f"/rooms/{room_code}/rounds/advance",
+            json={"round_number": round_number},
+            headers=host_headers,
+        )
+
+        assert state.status_code == 200
+
+    assert state.json["status"] == "completed"
+    assert len(questions) == 10
+
+    stored = real_database.rooms.find_one({"room_code": room_code})
+
+    assert stored["status"] == "completed"
+    assert len(stored["round_questions"]) == 10
+    assert len(stored["used_question_ids"]) == 10
+
+    assert all(player["score"] == 500 for player in stored["players"])
+
+
+def test_game_progression_restrictions(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    ).json
+
+    room_code = created["room_code"]
+    headers = {"Authorization": f"Bearer {created['host_token']}"}
+
+    invalid_join = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": ""},
+    )
+    assert invalid_join.status_code == 400
+
+    missing_room = real_client.delete("/rooms/nonexistent/players/player1")
+    assert missing_room.status_code == 404
+
+    joined = real_client.post(
+        f"/rooms/{room_code}/players",
+        json={"nickname": "Player2"},
+    )
+    assert joined.status_code == 201
+
+    started = real_client.post(
+        f"/rooms/{room_code}/start",
+        headers=headers,
+    )
+    assert started.status_code == 200
+
+    endpoint = f"/rooms/{room_code}/rounds/advance"
+
+    invalid = real_client.post(
+        endpoint,
+        json={"round_number": True},
+        headers=headers,
+    )
+    assert invalid.status_code == 400
+
+    unauthorized = real_client.post(
+        endpoint,
+        json={"round_number": 1},
+    )
+    assert unauthorized.status_code == 403
+
+    premature = real_client.post(
+        endpoint,
+        json={"round_number": 1},
+        headers=headers,
+    )
+    assert premature.status_code == 409
+
+    legacy = real_client.post(
+        f"/rooms/{room_code}/rounds/start",
+        headers=headers,
+    )
+    assert legacy.status_code == 409
+
+    invalid_answer = real_client.post(
+        f"/rooms/{room_code}/rounds/1/answer",
+        json=[],
+    )
+    assert invalid_answer.status_code == 400
+
+    real_database.rooms.update_one(
+        {"room_code": room_code},
+        {"$set": {"round_deadline": 1}},
+    )
+
+    expired = real_client.get(f"/rooms/{room_code}")
+    assert expired.json["status"] == "reveal"
+
+    restarted = real_client.post(
+        f"/rooms/{room_code}/start",
+        headers=headers,
+    )
+    assert restarted.status_code == 409
+
+
+def test_partial_guesses_score_after_timeout(real_client, real_database):
+    created = real_client.post(
+        "/rooms",
+        json={"nickname": "kiwiicyutii"},
+    ).json
+
+    room_code = created["room_code"]
+    host_id = created["player_id"]
+
+    tokens = {host_id: created["host_token"]}
+
+    for nickname in ("Player2", "Player3", "Player4"):
+        joined = real_client.post(
+            f"/rooms/{room_code}/players",
+            json={"nickname": nickname},
+        ).json["player"]
+
+        tokens[joined["player_id"]] = joined["player_token"]
+
+    host_headers = {"Authorization": f"Bearer {tokens[host_id]}"}
+
+    started = real_client.post(
+        f"/rooms/{room_code}/start",
+        headers=host_headers,
+    )
+
+    assert started.status_code == 200
+
+    hotseat_id = started.json["round"]["hotseat_id"]
+
+    correct_id, incorrect_id, missing_id = [
+        player_id for player_id in tokens if player_id != hotseat_id
+    ]
+
+    endpoint = f"/rooms/{room_code}/rounds/1"
+
+    answered = real_client.post(
+        f"{endpoint}/answer",
+        json={"player_id": hotseat_id, "choice": 0},
+        headers={"Authorization": f"Bearer {tokens[hotseat_id]}"},
+    )
+    assert answered.status_code == 200
+
+    for player_id, choice in (
+        (correct_id, 0),
+        (incorrect_id, 1),
+    ):
+        guessed = real_client.post(
+            f"{endpoint}/guess",
+            json={"player_id": player_id, "choice": choice},
+            headers={"Authorization": f"Bearer {tokens[player_id]}"},
+        )
+        assert guessed.status_code == 200
+
+    assert guessed.json["status"] == "answering"
+
+    real_database.rooms.update_one(
+        {"room_code": room_code},
+        {"$set": {"round_deadline": 1}},
+    )
+
+    expired = real_client.get(f"/rooms/{room_code}")
+
+    assert expired.status_code == 200
+    assert expired.json["status"] == "reveal"
+
+    scores = {
+        player["player_id"]: player["score"] for player in expired.json["players"]
+    }
+
+    assert scores[correct_id] == 100
+    assert scores[incorrect_id] == 0
+    assert scores[missing_id] == 0
+    assert scores[hotseat_id] == 0
+
+    late = real_client.post(
+        f"{endpoint}/guess",
+        json={"player_id": missing_id, "choice": 0},
+        headers={"Authorization": f"Bearer {tokens[missing_id]}"},
+    )
+    assert late.status_code == 409
+
+    repeated = real_client.get(f"/rooms/{room_code}")
+
+    assert {
+        player["player_id"]: player["score"] for player in repeated.json["players"]
+    } == scores
+
+    advance = real_client.post(
+        f"/rooms/{room_code}/rounds/advance",
+        json={"round_number": 1},
+        headers=host_headers,
+    )
+
+    assert advance.status_code == 200
+    assert advance.json["current_round"] == 2
+
+    repeated_advance = real_client.post(
+        f"/rooms/{room_code}/rounds/advance",
+        json={"round_number": 1},
+        headers=host_headers,
+    )
+
+    assert repeated_advance.json["current_round"] == 2
