@@ -19,6 +19,7 @@ from backend_client import (
     create_game,
     fetch_room,
     join_game,
+    leave_game,
     start_game,
     submit_game_response,
 )
@@ -281,6 +282,29 @@ def advance_game_page(room_code):
         flash(str(error))
 
     return redirect(url_for("room_page", room_code=room_code))
+
+
+@app.post("/room/<room_code>/leave")
+def leave_game_page(room_code):
+    """Remove the signed-in player from the lobby."""
+    player_id = session.get("player_id")
+
+    if not player_id or session.get("room_code") != room_code:
+        return redirect(url_for("join_page"))
+
+    if session.get("host_token"):
+        flash("The host can't leave the lobby.")
+        return redirect(url_for("room_page", room_code=room_code))
+
+    try:
+        leave_game(room_code, player_id)
+    except BackendError as error:
+        flash(str(error))
+        return redirect(url_for("room_page", room_code=room_code))
+
+    session.clear()
+    flash("You left the game.")
+    return redirect(url_for("index"))
 
 
 @app.get("/health")

@@ -100,3 +100,11 @@ def advance_game_round(room_code, round_number, host_token):
         {"round_number": round_number},
         headers={"Authorization": f"Bearer {host_token}"},
     )
+
+
+def leave_game(room_code, player_id):
+    """Remove a player from a room before the game starts."""
+    return backend_request(
+        "DELETE",
+        f"/rooms/{room_code}/players/{player_id}",
+    )
