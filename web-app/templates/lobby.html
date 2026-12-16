@@ -5,6 +5,12 @@
   <p class="label">Game PIN</p>
   <p class="pin">{{ room.room_code }}</p>
 
+  <div class="invite">
+    <input id="invite-link" class="invite-link" type="text" readonly
+           value="{{ url_for('join_page', pin=room.room_code, _external=True) }}" aria-label="Invite link">
+    <button class="btn btn-secondary copy-btn" type="button" data-copy="invite-link">Copy link</button>
+  </div>
+
   <h2>Players ({{ room.players|length }})</h2>
 
   <ul class="players">
@@ -43,6 +49,11 @@
   <p class="muted">Need at least 2 players to start.</p>
   {% elif not is_host %}
   <p class="muted">Waiting for the host to start the game.</p>
+  <form method="post" action="/room/{{ room.room_code }}/leave">
+    <button class="btn-link" type="submit">Leave game</button>
+  </form>
   {% endif %}
+
+  <script src="{{ url_for('static', filename='copy.js') }}" defer></script>
 </section>
 {% endblock %}
