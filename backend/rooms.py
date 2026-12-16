@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 
 from pymongo.errors import DuplicateKeyError
 
+from round_timing import expire_round, new_deadline, timer_details
+
 
 class RoomNotFound(Exception):
     """Raised when a room code does not match an existing room."""
@@ -260,7 +262,7 @@ def select_random_hotseat_player(collection, room_code):
 
 def get_room_state(collection, room_code):
     """Return public multiplayer room and round information."""
-    room = find_room(collection, room_code)
+    room = expire_round(collection, find_room(collection, room_code))
 
     if room is None:
         raise RoomNotFound("Room does not exist.")
@@ -300,6 +302,7 @@ def get_room_state(collection, room_code):
                 if room["status"] == "reveal"
                 else {}
             ),
+            **timer_details(room),
             "hotseat_id": hotseat.get("player_id"),
             "question_id": question.get("question_id"),
             "question_text": question.get("question_text"),
@@ -371,6 +374,7 @@ def begin_game(rooms_collection, questions_collection, room_code):
         {
             "$set": {
                 "status": "answering",
+                "round_deadline": new_deadline(),
                 "current_round": 1,
                 "round_questions.1": question,
                 "round_hotseat_players.1": hotseat,

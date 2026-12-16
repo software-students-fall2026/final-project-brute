@@ -1,7 +1,13 @@
 """Persist multiplayer answers, guesses and scores."""
 
 import hmac
+import time
 
+from round_timing import (
+    expire_round,
+    new_deadline,
+    score_players,
+)
 from rooms import (
     RoomNotFound,
     find_room,
@@ -49,7 +55,7 @@ def submit_response(
         raise ValueError("A valid answer choice is required.")
 
     for _ in range(10):
-        room = find_room(collection, room_code)
+        room = expire_round(collection, find_room(collection, room_code))
 
         if room is None:
             raise RoomNotFound("Room does not exist.")
@@ -123,24 +129,20 @@ def submit_response(
             field: previous if previous is not None else {"$exists": False},
         }
 
+        if room.get("round_deadline") is not None:
+            query["round_deadline"] = {
+                "$eq": room["round_deadline"],
+                "$gt": time.time(),
+            }
+
         changes = {field: state}
+
+        if action == "answer":
+            changes["round_deadline"] = new_deadline()
 
         if completed:
             changes["status"] = "reveal"
-
-            changes["players"] = [
-                {
-                    **item,
-                    "score": item.get("score", 0)
-                    + (
-                        100
-                        if item["player_id"] != hotseat_id
-                        and state["guesses"].get(item["player_id"]) == state["answer"]
-                        else 0
-                    ),
-                }
-                for item in room["players"]
-            ]
+            changes["players"] = score_players(room["players"], state, hotseat_id)
 
         result = collection.update_one(query, {"$set": changes})
 
