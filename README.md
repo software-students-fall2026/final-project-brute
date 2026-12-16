@@ -81,7 +81,7 @@ Run each block from the repository root in a separate terminal. The commands bel
 
 ```bash
 cd backend
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m pytest tests --cov=app
@@ -91,7 +91,7 @@ python -m pytest tests --cov=app
 
 ```bash
 cd web-app
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt -r ../backend/requirements.txt
 python -m pytest tests --cov=app --cov=backend_client
