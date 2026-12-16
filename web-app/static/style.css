@@ -230,6 +230,56 @@ h1 {
   cursor: not-allowed;
 }
 
+.option-correct {
+  outline: 4px solid var(--text);
+  cursor: default;
+}
+
+.option-faded {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.leaderboard {
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.leaderboard li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.leaderboard .leader {
+  background: #fff4d6;
+}
+
+.leaderboard .rank {
+  min-width: 2ch;
+  color: var(--muted);
+}
+
+.leaderboard .name {
+  flex: 1;
+}
+
+.leaderboard .score {
+  color: var(--primary);
+  font-weight: 800;
+}
+
+.winner {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
 .notice {
   padding: 12px;
   border-radius: 10px;

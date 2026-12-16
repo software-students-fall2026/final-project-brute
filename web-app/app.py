@@ -126,6 +126,57 @@ def join_page():
     return redirect(url_for("room_page", room_code=room_code))
 
 
+def rank_players(players):
+    """Order players by score, sharing a rank when scores tie."""
+    ordered = sorted(players, key=lambda player: player.get("score", 0), reverse=True)
+    standings = []
+    rank = 0
+    previous = None
+    for position, player in enumerate(ordered, start=1):
+        score = player.get("score", 0)
+        if score != previous:
+            rank = position
+            previous = score
+        standings.append(
+            {
+                "rank": rank,
+                "player_id": player["player_id"],
+                "nickname": player["nickname"],
+                "score": score,
+            }
+        )
+    return standings
+
+
+def describe_guesses(room, game_round, player_id):
+    """Pair each guesser with the option they picked and whether it was right."""
+    options = (game_round.get("question") or {}).get("options", [])
+    guesses = game_round.get("guesses", {})
+    answer = game_round.get("correct_answer")
+    results = []
+    my_result = "none"
+    for player in room["players"]:
+        if player["player_id"] == game_round.get("hotseat_id"):
+            continue
+        choice = guesses.get(player["player_id"])
+        if choice is None or not 0 <= choice < len(options):
+            continue
+        correct = answer is not None and choice == answer
+        results.append(
+            {
+                "nickname": player["nickname"],
+                "letter": "ABCDEFGH"[choice],
+                "choice": options[choice],
+                "correct": correct,
+            }
+        )
+        if player["player_id"] == player_id:
+            my_result = "correct" if correct else "wrong"
+    if player_id == game_round.get("hotseat_id"):
+        my_result = "hotseat"
+    return results, my_result
+
+
 def render_screen(room, player_id):
     game_round = room.get("round") or {}
     hotseat_id = game_round.get("hotseat_id")
@@ -135,6 +186,7 @@ def render_screen(room, player_id):
         "player_id": player_id,
         "is_host": room["host_id"] == player_id,
         "hotseat_name": "",
+        "standings": rank_players(room["players"]),
     }
     for player in room["players"]:
         if player["player_id"] == hotseat_id:
@@ -146,8 +198,18 @@ def render_screen(room, player_id):
     if room["status"] == "answering":
         context["locked"] = player_id in game_round.get("guessed_ids", [])
         return render_template("guess.html", **context)
-    if room["status"] in ("reveal", "completed"):
+    if room["status"] == "reveal":
+        results, my_result = describe_guesses(room, game_round, player_id)
+        context["guess_results"] = results
+        context["my_result"] = my_result
         return render_template("results.html", **context)
+    if room["status"] == "completed":
+        winners = []
+        for entry in context["standings"]:
+            if entry["rank"] == 1:
+                winners.append(entry)
+        context["winners"] = winners
+        return render_template("final.html", **context)
 
     return render_template("lobby.html", **context)
 

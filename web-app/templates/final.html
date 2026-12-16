@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_leaderboard.html" import leaderboard %}
+{% block title %}Final standings | Hotseat{% endblock %}
+{% block content %}
+<section class="card hero">
+  <p class="label">Final standings</p>
+  <h1>Game Complete!</h1>
+  {% if winners %}
+  <h2>Winner{% if winners|length > 1 %}s{% endif %}</h2>
+  <p class="winner">{{ winners|map(attribute="nickname")|join(", ") }}</p>
+  <p class="muted">{{ winners[0].score }} points</p>
+  {% endif %}
+  {{ leaderboard(standings, player_id) }}
+  <a class="btn btn-primary" href="{{ url_for('index') }}">Return Home</a>
+</section>
+{% endblock %}
