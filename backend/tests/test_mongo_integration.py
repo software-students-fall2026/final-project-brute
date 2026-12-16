@@ -610,3 +610,110 @@ def test_partial_guesses_score_after_timeout(real_client, real_database):
     )
 
     assert repeated_advance.json["current_round"] == 2
+
+
+@pytest.fixture
+def active_round(real_client):
+    """Start a game through the API and identify both roles."""
+    created = real_client.post("/rooms", json={"nickname": "Taylor"}).json
+    room_code = created["room_code"]
+    joined = real_client.post(
+        f"/rooms/{room_code}/players", json={"nickname": "Avery"}
+    ).json["player"]
+    tokens = {
+        created["player_id"]: created["host_token"],
+        joined["player_id"]: joined["player_token"],
+    }
+    host_headers = {"Authorization": f"Bearer {created['host_token']}"}
+    response = real_client.post(f"/rooms/{room_code}/start", headers=host_headers)
+    assert response.status_code == 200
+    hotseat_id = response.json["round"]["hotseat_id"]
+    guesser_id = next(player_id for player_id in tokens if player_id != hotseat_id)
+
+    return {
+        "url": f"/rooms/{room_code}",
+        "code": room_code,
+        "host_headers": host_headers,
+        "hotseat_id": hotseat_id,
+        "guesser_id": guesser_id,
+        "tokens": tokens,
+    }
+
+
+def post_round_choice(client, game, role, action, choice, round_number=1):
+    """Submit a choice through the same endpoint the web app uses."""
+    player_id = game[f"{role}_id"]
+    return client.post(
+        f"{game['url']}/rounds/{round_number}/{action}",
+        json={"player_id": player_id, "choice": choice},
+        headers={"Authorization": f"Bearer {game['tokens'][player_id]}"},
+    )
+
+
+@pytest.mark.parametrize("choice", [-1, 99, True, "0"])
+def test_invalid_choice_leaves_round_unanswered(real_client, active_round, choice):
+    response = post_round_choice(real_client, active_round, "hotseat", "answer", choice)
+
+    assert response.status_code == 400
+    current = real_client.get(active_round["url"]).json
+    assert current["status"] == "answering"
+    assert current["round"]["answered"] is False
+    assert current["round"]["guessed_ids"] == []
+
+
+def test_guess_before_answer_can_be_retried(real_client, active_round):
+    first_guess = post_round_choice(real_client, active_round, "guesser", "guess", 0)
+    assert first_guess.status_code == 409
+    current = real_client.get(active_round["url"]).json
+    assert current["round"]["guessed_ids"] == []
+
+    answer = post_round_choice(real_client, active_round, "hotseat", "answer", 0)
+    assert answer.status_code == 200
+    second_guess = post_round_choice(real_client, active_round, "guesser", "guess", 0)
+
+    assert second_guess.status_code == 200
+    assert second_guess.json["status"] == "reveal"
+    scores = {
+        player["player_id"]: player["score"] for player in second_guess.json["players"]
+    }
+    assert scores[active_round["guesser_id"]] == 100
+
+
+def test_second_start_preserves_question_and_deadline(
+    real_client, real_database, active_round
+):
+    query = {"room_code": active_round["code"]}
+    before = real_database.rooms.find_one(query)
+    response = real_client.post(
+        f"{active_round['url']}/start", headers=active_round["host_headers"]
+    )
+    after = real_database.rooms.find_one(query)
+
+    assert response.status_code == 200
+    assert response.json["current_round"] == 1
+    assert after["round_questions"] == before["round_questions"]
+    assert after["round_hotseat_players"] == before["round_hotseat_players"]
+    assert after["round_deadline"] == before["round_deadline"]
+
+
+def test_old_round_submission_keeps_new_round_unchanged(real_client, active_round):
+    answer = post_round_choice(real_client, active_round, "hotseat", "answer", 0)
+    guess = post_round_choice(real_client, active_round, "guesser", "guess", 0)
+    assert answer.status_code == 200
+    assert guess.status_code == 200
+
+    advance = real_client.post(
+        f"{active_round['url']}/rounds/advance",
+        json={"round_number": 1},
+        headers=active_round["host_headers"],
+    )
+    assert advance.status_code == 200
+
+    stale = post_round_choice(real_client, active_round, "guesser", "guess", 1)
+    assert stale.status_code == 409
+
+    current = real_client.get(active_round["url"]).json
+    assert current["current_round"] == 2
+    assert current["round"]["answered"] is False
+    assert current["round"]["guessed_ids"] == []
+    assert current["players"] == advance.json["players"]
