@@ -298,7 +298,10 @@ def get_room_state(collection, room_code):
                 else {}
             ),
             **(
-                {"correct_answer": submission.get("answer")}
+                {
+                    "correct_answer": submission.get("answer"),
+                    "guesses": submission.get("guesses", {}),
+                }
                 if room["status"] == "reveal"
                 else {}
             ),
