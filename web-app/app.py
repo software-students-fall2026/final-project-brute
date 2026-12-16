@@ -81,7 +81,10 @@ def create_page():
 def join_page():
     """Display the join form and register a player."""
     if request.method == "GET":
-        return render_template("join.html")
+        pin = request.args.get("pin", "")
+        if len(pin) != 6 or not pin.isascii() or not pin.isdigit():
+            pin = ""
+        return render_template("join.html", pin=pin)
 
     room_code = request.form.get("room_code", "").strip()
 
