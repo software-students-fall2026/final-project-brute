@@ -194,6 +194,37 @@ h1 {
   background: var(--primary);
 }
 
+.invite {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.invite-link {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  border: 2px solid #d9d6e8;
+  border-radius: 10px;
+  font-size: 0.95rem;
+}
+
+.copy-btn {
+  width: auto;
+  padding: 10px 16px;
+}
+
+.btn-link {
+  margin-top: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .question {
   margin: 4px 0 8px;
   font-size: 1.5rem;
